@@ -643,5 +643,21 @@
   "plan_manage_cta": "Gérer l'abonnement",
   "plan_manage_note_play": "Gérez ou résiliez l'abonnement dans l'app Play Store, sous Paiements et abonnements › Abonnements.",
   "plan_manage_note_apple_device": "Vous vous êtes abonné sur un iPhone ou un iPad : gérez ou résiliez l'abonnement dans les réglages de l'App Store de cet appareil.",
-  "plan_manage_note_elsewhere": "Vous vous êtes abonné sur une autre plateforme : gérez ou résiliez l'abonnement là où vous l'avez souscrit."
+  "plan_manage_note_elsewhere": "Vous vous êtes abonné sur une autre plateforme : gérez ou résiliez l'abonnement là où vous l'avez souscrit.",
+  "reminder_section": "Notifications",
+  "reminder_daily": "Rappel quotidien",
+  "reminder_daily_sub": "Une notification pour saisir les heures de la journée.",
+  "reminder_time": "Heure",
+  "reminder_earlier": "Plus tôt",
+  "reminder_later": "Plus tard",
+  "reminder_blocked_note": "Les notifications de WrapSheet sont désactivées dans les réglages du téléphone.",
+  "reminder_open_settings": "Ouvrir les réglages",
+  "reminder_denied_title": "Notifications désactivées",
+  "reminder_denied_msg": "Pour recevoir le rappel, autorisez les notifications de WrapSheet dans les réglages du téléphone.",
+  "reminder_not_now": "Plus tard",
+  "reminder_yes": "Oui",
+  "reminder_suggest_msg": "Voulez-vous un rappel à {{hora}} pour saisir les heures de la journée ? Vous pouvez changer l'heure ou le désactiver dans les Réglages.",
+  "reminder_notif_title": "Heures du jour",
+  "reminder_notif_body": "Saisissez les heures du jour tant que tout est encore frais.",
+  "reminder_channel_name": "Rappels"
 }

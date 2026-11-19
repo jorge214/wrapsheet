@@ -645,5 +645,21 @@
   "plan_manage_cta": "Manage subscription",
   "plan_manage_note_play": "Manage or cancel the subscription in the Play Store app under Payments & subscriptions › Subscriptions.",
   "plan_manage_note_apple_device": "You subscribed on an iPhone or iPad: manage or cancel the subscription in the App Store settings on that device.",
-  "plan_manage_note_elsewhere": "You subscribed on another platform: manage or cancel the subscription where you subscribed."
+  "plan_manage_note_elsewhere": "You subscribed on another platform: manage or cancel the subscription where you subscribed.",
+  "reminder_section": "Notifications",
+  "reminder_daily": "Daily reminder",
+  "reminder_daily_sub": "A notification to log the day's hours.",
+  "reminder_time": "Time",
+  "reminder_earlier": "Earlier",
+  "reminder_later": "Later",
+  "reminder_blocked_note": "WrapSheet notifications are turned off in your phone's settings.",
+  "reminder_open_settings": "Open settings",
+  "reminder_denied_title": "Notifications are off",
+  "reminder_denied_msg": "To get the reminder, allow WrapSheet notifications in your phone's settings.",
+  "reminder_not_now": "Not now",
+  "reminder_yes": "Yes",
+  "reminder_suggest_msg": "Want a reminder at {{hora}} to log the day's hours? You can change the time or turn it off in Settings.",
+  "reminder_notif_title": "Today's hours",
+  "reminder_notif_body": "Log today's hours while it's all still fresh.",
+  "reminder_channel_name": "Reminders"
 }

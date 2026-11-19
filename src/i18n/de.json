@@ -643,5 +643,21 @@
   "plan_manage_cta": "Abo verwalten",
   "plan_manage_note_play": "Verwalte oder kündige das Abo in der Play Store-App unter Zahlungen und Abos › Abos.",
   "plan_manage_note_apple_device": "Du hast auf einem iPhone oder iPad abonniert: Verwalte oder kündige das Abo in den App-Store-Einstellungen dieses Geräts.",
-  "plan_manage_note_elsewhere": "Du hast auf einer anderen Plattform abonniert: Verwalte oder kündige das Abo dort, wo du es abgeschlossen hast."
+  "plan_manage_note_elsewhere": "Du hast auf einer anderen Plattform abonniert: Verwalte oder kündige das Abo dort, wo du es abgeschlossen hast.",
+  "reminder_section": "Benachrichtigungen",
+  "reminder_daily": "Tägliche Erinnerung",
+  "reminder_daily_sub": "Eine Benachrichtigung, um die Stunden des Tages einzutragen.",
+  "reminder_time": "Uhrzeit",
+  "reminder_earlier": "Früher",
+  "reminder_later": "Später",
+  "reminder_blocked_note": "WrapSheet-Benachrichtigungen sind in den Einstellungen deines Telefons deaktiviert.",
+  "reminder_open_settings": "Einstellungen öffnen",
+  "reminder_denied_title": "Benachrichtigungen aus",
+  "reminder_denied_msg": "Um die Erinnerung zu erhalten, erlaube WrapSheet-Benachrichtigungen in den Einstellungen deines Telefons.",
+  "reminder_not_now": "Nicht jetzt",
+  "reminder_yes": "Ja",
+  "reminder_suggest_msg": "Möchtest du um {{hora}} eine Erinnerung, die Stunden des Tages einzutragen? Uhrzeit ändern oder ausschalten kannst du in den Einstellungen.",
+  "reminder_notif_title": "Heutige Stunden",
+  "reminder_notif_body": "Trag die Stunden von heute ein, solange du noch alles im Kopf hast.",
+  "reminder_channel_name": "Erinnerungen"
 }

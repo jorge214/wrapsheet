@@ -54,6 +54,8 @@ import { registarExportacaoPdf } from "../../src/lib/eventos";
 import { guardarDadosOuAdiar, lerDadosPendentes } from "../../src/storage/primeiraEntrada";
 import { confirmacaoDeDados, lerMarcasRapido, marcarDadosConfirmados, marcarPasso } from "../../src/storage/primeirosPassos";
 import { editarCampoDia } from "../../src/storage/diaEdicao";
+import { notarDiaEditado } from "../../src/lib/lembrete";
+import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
 import {
   CAMPOS_DADOS,
@@ -1019,6 +1021,7 @@ export default function ProjectEditor() {
       persist(next);
       pushRows(next);
       marcarDia(next);
+      notarDiaEditado(novo.data); // lembrete diário: um dia de hoje acrescentado
       return;
     }
     if (d.type === "ws:toggleFolga" || d.type === "ws:toggleFeriado") {
@@ -1053,6 +1056,7 @@ export default function ProjectEditor() {
       persist(next);
       pushRows(next);
       marcarDia(next);
+      notarDiaEditado(clone.data);
       return;
     }
     if (d.type === "ws:removeDay") {
@@ -1197,7 +1201,12 @@ export default function ProjectEditor() {
     persist(next);
     postEditCalc(next);
     // Uma linha de dia (com índice; sem ele é a linha B do cinema)
-    if (d.k === "dia" && d.i != null && !Number.isNaN(Number(d.i))) marcarDia(next);
+    if (d.k === "dia" && d.i != null && !Number.isNaN(Number(d.i))) {
+      marcarDia(next);
+      // Lembrete diário: a linha de HOJE foi mexida — o lembrete de hoje cala-se
+      // (só faz alguma coisa na primeira vez do dia; ver src/lib/lembrete.ts)
+      notarDiaEditado(next.dias[Number(d.i)]?.data);
+    }
   }
 
   // ✅ Export robusto: usa SEMPRE o estado atual em memória (ref)
@@ -1299,6 +1308,9 @@ export default function ProjectEditor() {
         exemplo: exemploFolha,
       }).catch(() => {});
       if (!exemploFolha) marcarPasso(userRef.current?.id, "pdf").catch(() => {});
+      // Lembrete diário: a sugestão única (uma vez por aparelho), depois do
+      // PDF de uma folha a sério. No telemóvel/tablet; na web não faz nada.
+      if (!exemploFolha) sugerirLembrete().catch(() => {});
     } catch (e) {
       console.error(e);
       Alert.alert(t("error"), t("pdf_error"));

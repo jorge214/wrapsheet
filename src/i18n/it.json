@@ -643,5 +643,21 @@
   "plan_manage_cta": "Gestisci abbonamento",
   "plan_manage_note_play": "Gestisci o annulla l'abbonamento nell'app Play Store, in Pagamenti e abbonamenti › Abbonamenti.",
   "plan_manage_note_apple_device": "Ti sei abbonato su iPhone o iPad: gestisci o annulla l'abbonamento nelle impostazioni dell'App Store di quel dispositivo.",
-  "plan_manage_note_elsewhere": "Ti sei abbonato su un'altra piattaforma: gestisci o annulla l'abbonamento dove l'hai sottoscritto."
+  "plan_manage_note_elsewhere": "Ti sei abbonato su un'altra piattaforma: gestisci o annulla l'abbonamento dove l'hai sottoscritto.",
+  "reminder_section": "Notifiche",
+  "reminder_daily": "Promemoria giornaliero",
+  "reminder_daily_sub": "Una notifica per inserire le ore della giornata.",
+  "reminder_time": "Ora",
+  "reminder_earlier": "Prima",
+  "reminder_later": "Più tardi",
+  "reminder_blocked_note": "Le notifiche di WrapSheet sono disattivate nelle impostazioni del telefono.",
+  "reminder_open_settings": "Apri impostazioni",
+  "reminder_denied_title": "Notifiche disattivate",
+  "reminder_denied_msg": "Per ricevere il promemoria, consenti le notifiche di WrapSheet nelle impostazioni del telefono.",
+  "reminder_not_now": "Non ora",
+  "reminder_yes": "Sì",
+  "reminder_suggest_msg": "Vuoi un promemoria alle {{hora}} per inserire le ore della giornata? Puoi cambiare l'ora o disattivarlo nelle Impostazioni.",
+  "reminder_notif_title": "Ore di oggi",
+  "reminder_notif_body": "Inserisci le ore di oggi finché ricordi tutto.",
+  "reminder_channel_name": "Promemoria"
 }

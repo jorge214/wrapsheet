@@ -118,12 +118,23 @@ lá em qualquer plataforma.
 
 **Versão da app vs runtime da OTA.** `app.json` tem `version` (o que a App
 Store/Play mostram; a Apple exige subir a cada envio depois de uma versão
-aprovada) e `runtimeVersion` FIXO em `"1.1.0"` — é a etiqueta que decide que
-builds recebem cada `eas update`. A build da App Store 1.1.0 nasceu com a
-política `appVersion`, logo o seu runtime é a string `1.1.0`; manter esse valor
-é o que permite uma OTA chegar-lhe. Só se muda o `runtimeVersion` quando o
-código NATIVO muda (dependência nativa nova, SDK novo) — e nesse dia a OTA
-deixa de chegar às builds antigas, que só se atualizam pela loja.
+aprovada) e `runtimeVersion` FIXO — é a etiqueta que decide que builds
+recebem cada `eas update`. Só se muda o `runtimeVersion` quando o código
+NATIVO muda (dependência nativa nova, SDK novo) — e nesse dia a OTA deixa de
+chegar às builds antigas, que só se atualizam pela loja.
+
+Foi o que aconteceu na **1.3.0** (lembrete diário, `expo-notifications`):
+`version` e `runtimeVersion` passaram a `"1.3.0"`. O JS novo importa um módulo
+nativo que as builds antigas não têm — crasharia ao arrancar —, por isso não
+pode chegar-lhes. O normal agora é publicar para o runtime `1.3.0` (as builds
+1.3.0 em diante). As builds antigas (runtime `1.1.0`, a da App Store nasceu com
+a política `appVersion`) só voltam a receber uma OTA se ela for publicada
+também para o runtime `1.1.0` a partir de um commit SEM `expo-notifications`
+(p.ex. um ramo a partir do `main` de antes da 1.3.0, com `runtimeVersion`
+`"1.1.0"`). Nunca publicar o código da 1.3.0 com runtime `1.1.0`.
+As notificações são só LOCAIS (`src/lib/lembrete.ts`; `.web.ts` vazio):
+`plugins/withSemPushRemoto.js` tira o `aps-environment` que o plugin do
+`expo-notifications` mete sempre, e tem de ficar ANTES dele na lista de plugins.
 
 **Publicar uma OTA de produção** tem três armadilhas: `.env.local` aponta à
 Supabase de DEV (pô-lo de lado e `EXPO_NO_DOTENV=1`), a cache do Metro guarda

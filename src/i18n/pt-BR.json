@@ -643,5 +643,21 @@
   "plan_manage_cta": "Gerenciar assinatura",
   "plan_manage_note_play": "Gerencie ou cancele a assinatura no app Play Store, em Pagamentos e assinaturas › Assinaturas.",
   "plan_manage_note_apple_device": "Você assinou no iPhone ou iPad: gerencie ou cancele a assinatura nos Ajustes da App Store desse dispositivo.",
-  "plan_manage_note_elsewhere": "Você assinou em outra plataforma: gerencie ou cancele a assinatura onde você a fez."
+  "plan_manage_note_elsewhere": "Você assinou em outra plataforma: gerencie ou cancele a assinatura onde você a fez.",
+  "reminder_section": "Notificações",
+  "reminder_daily": "Lembrete diário",
+  "reminder_daily_sub": "Uma notificação para você preencher as horas do dia.",
+  "reminder_time": "Horário",
+  "reminder_earlier": "Mais cedo",
+  "reminder_later": "Mais tarde",
+  "reminder_blocked_note": "As notificações do WrapSheet estão desativadas nas configurações do celular.",
+  "reminder_open_settings": "Abrir configurações",
+  "reminder_denied_title": "Notificações desativadas",
+  "reminder_denied_msg": "Para receber o lembrete, permita as notificações do WrapSheet nas configurações do celular.",
+  "reminder_not_now": "Agora não",
+  "reminder_yes": "Sim",
+  "reminder_suggest_msg": "Quer um lembrete às {{hora}} para preencher as horas do dia? Você pode mudar o horário ou desativá-lo nas Configurações.",
+  "reminder_notif_title": "Horas de hoje",
+  "reminder_notif_body": "Registre as horas do dia enquanto ainda lembra de tudo.",
+  "reminder_channel_name": "Lembretes"
 }

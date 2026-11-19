@@ -643,5 +643,21 @@
   "plan_manage_cta": "Abonnement beheren",
   "plan_manage_note_play": "Beheer of zeg het abonnement op in de Play Store-app, onder Betalingen en abonnementen › Abonnementen.",
   "plan_manage_note_apple_device": "Je hebt op een iPhone of iPad een abonnement genomen: beheer of zeg het op via de App Store-instellingen op dat apparaat.",
-  "plan_manage_note_elsewhere": "Je hebt via een ander platform een abonnement genomen: beheer of zeg het op waar je het hebt afgesloten."
+  "plan_manage_note_elsewhere": "Je hebt via een ander platform een abonnement genomen: beheer of zeg het op waar je het hebt afgesloten.",
+  "reminder_section": "Meldingen",
+  "reminder_daily": "Dagelijkse herinnering",
+  "reminder_daily_sub": "Een melding om de uren van de dag in te vullen.",
+  "reminder_time": "Tijd",
+  "reminder_earlier": "Eerder",
+  "reminder_later": "Later",
+  "reminder_blocked_note": "Meldingen van WrapSheet staan uit in de instellingen van je telefoon.",
+  "reminder_open_settings": "Instellingen openen",
+  "reminder_denied_title": "Meldingen staan uit",
+  "reminder_denied_msg": "Sta meldingen van WrapSheet toe in de instellingen van je telefoon om de herinnering te krijgen.",
+  "reminder_not_now": "Niet nu",
+  "reminder_yes": "Ja",
+  "reminder_suggest_msg": "Wil je om {{hora}} een herinnering om de uren van de dag in te vullen? Je kunt de tijd wijzigen of hem uitzetten in Instellingen.",
+  "reminder_notif_title": "Uren van vandaag",
+  "reminder_notif_body": "Vul de uren van vandaag in nu je alles nog weet.",
+  "reminder_channel_name": "Herinneringen"
 }

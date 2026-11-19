@@ -643,5 +643,21 @@
   "plan_manage_cta": "Zarządzaj subskrypcją",
   "plan_manage_note_play": "Zarządzaj subskrypcją lub ją anuluj w aplikacji Sklep Play, w sekcji Płatności i subskrypcje › Subskrypcje.",
   "plan_manage_note_apple_device": "Subskrypcja została wykupiona na iPhonie lub iPadzie: zarządzaj nią lub ją anuluj w ustawieniach App Store na tym urządzeniu.",
-  "plan_manage_note_elsewhere": "Subskrypcja została wykupiona na innej platformie: zarządzaj nią lub ją anuluj tam, gdzie ją wykupiłeś."
+  "plan_manage_note_elsewhere": "Subskrypcja została wykupiona na innej platformie: zarządzaj nią lub ją anuluj tam, gdzie ją wykupiłeś.",
+  "reminder_section": "Powiadomienia",
+  "reminder_daily": "Codzienne przypomnienie",
+  "reminder_daily_sub": "Powiadomienie, by wpisać godziny z danego dnia.",
+  "reminder_time": "Godzina",
+  "reminder_earlier": "Wcześniej",
+  "reminder_later": "Później",
+  "reminder_blocked_note": "Powiadomienia WrapSheet są wyłączone w ustawieniach telefonu.",
+  "reminder_open_settings": "Otwórz ustawienia",
+  "reminder_denied_title": "Powiadomienia wyłączone",
+  "reminder_denied_msg": "Aby otrzymywać przypomnienie, zezwól na powiadomienia WrapSheet w ustawieniach telefonu.",
+  "reminder_not_now": "Nie teraz",
+  "reminder_yes": "Tak",
+  "reminder_suggest_msg": "Chcesz przypomnienie o {{hora}}, by wpisać godziny z danego dnia? Godzinę możesz zmienić lub je wyłączyć w Ustawieniach.",
+  "reminder_notif_title": "Dzisiejsze godziny",
+  "reminder_notif_body": "Wpisz dzisiejsze godziny, póki wszystko pamiętasz.",
+  "reminder_channel_name": "Przypomnienia"
 }

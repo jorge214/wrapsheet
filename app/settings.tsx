@@ -3,7 +3,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useIsWide } from "../src/ui/useBreakpoint";
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../src/theme/ThemeProvider";
 import { useAuth } from "../src/auth/AuthContext";
@@ -12,6 +12,17 @@ import { showsTeamPlan, storeAware } from "../src/lib/storeRules";
 import { getPreset } from "../src/constants/countryPresets";
 import { getSettings } from "../src/storage/appSettings";
 import { canInstall, detectBrowser, isStandalone, promptInstall } from "../src/ui/pwaInstall";
+import {
+  abrirDefinicoesDoSistema,
+  desligarLembrete,
+  estadoPermissao,
+  LEMBRETE_DISPONIVEL,
+  lerLembrete,
+  mudarHoraLembrete,
+  type Permissao,
+} from "../src/lib/lembrete";
+import { andarHora, HORA_POR_OMISSAO } from "../src/lib/lembreteDatas";
+import { ligarComExplicacao } from "../src/ui/lembreteAlertas";
 
 export default function SettingsScreen() {
   const { COLORS } = useTheme();
@@ -41,6 +52,61 @@ export default function SettingsScreen() {
       };
     }, [user?.id])
   );
+
+  // Lembrete diário (só no telemóvel/tablet — ver src/lib/lembrete.ts). Relê
+  // ao voltar ao ecrã: a pessoa pode ter ido às definições do sistema ligar
+  // (ou tirar) a permissão das notificações.
+  const [lembreteAtivo, setLembreteAtivo] = React.useState(false);
+  const [lembreteHora, setLembreteHora] = React.useState(HORA_POR_OMISSAO);
+  const [permissao, setPermissao] = React.useState<Permissao>("por_pedir");
+  const [aLigar, setALigar] = React.useState(false);
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!LEMBRETE_DISPONIVEL) return;
+      let alive = true;
+      const reler = () =>
+        Promise.all([lerLembrete(), estadoPermissao()])
+          .then(([l, p]) => {
+            if (!alive) return;
+            setLembreteAtivo(l.ativo);
+            setLembreteHora(l.hora);
+            setPermissao(p);
+          })
+          .catch(() => {});
+      reler();
+      // De volta das definições do sistema o ecrã não ganha foco de novo
+      const sub = AppState.addEventListener("change", (s) => {
+        if (s === "active") reler();
+      });
+      return () => {
+        alive = false;
+        sub.remove();
+      };
+    }, [])
+  );
+
+  async function toggleLembrete(ligar: boolean) {
+    if (aLigar) return;
+    setALigar(true);
+    try {
+      if (ligar) {
+        const ok = await ligarComExplicacao(lembreteHora);
+        setLembreteAtivo(ok);
+      } else {
+        await desligarLembrete();
+        setLembreteAtivo(false);
+      }
+      setPermissao(await estadoPermissao());
+    } finally {
+      setALigar(false);
+    }
+  }
+
+  function mudarHora(passos: number) {
+    const nova = andarHora(lembreteHora, passos);
+    setLembreteHora(nova);
+    mudarHoraLembrete(nova).catch(() => {});
+  }
 
   const preset = getPreset(regionCode);
 
@@ -142,6 +208,75 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
         </Section>
+
+        {/* Lembrete diário — só no telemóvel/tablet (na web não existe) */}
+        {LEMBRETE_DISPONIVEL && (
+          <Section title={t("reminder_section", { defaultValue: "Notificações" })} COLORS={COLORS}>
+            <View style={[ss.row, { borderColor: COLORS.border }]}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[ss.rowLabel, { color: COLORS.text }]}>
+                  {t("reminder_daily", { defaultValue: "Lembrete diário" })}
+                </Text>
+                <Text style={[ss.rowSub, { color: COLORS.sub }]}>
+                  {t("reminder_daily_sub", { defaultValue: "Uma notificação para preencheres as horas do dia." })}
+                </Text>
+              </View>
+              <Switch
+                value={lembreteAtivo}
+                onValueChange={toggleLembrete}
+                disabled={aLigar}
+                trackColor={{ true: COLORS.accent, false: undefined }}
+                accessibilityLabel={t("reminder_daily", { defaultValue: "Lembrete diário" })}
+              />
+            </View>
+
+            {lembreteAtivo && (
+              <View style={[ss.row, { borderColor: COLORS.border }]}>
+                <Text style={[ss.rowLabel, { color: COLORS.text }]}>
+                  {t("reminder_time", { defaultValue: "Hora" })}
+                </Text>
+                <View style={ss.rowRight}>
+                  <Pressable
+                    onPress={() => mudarHora(-1)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("reminder_earlier", { defaultValue: "Mais cedo" })}
+                    style={[ss.stepBtn, { borderColor: COLORS.border }]}
+                  >
+                    <Ionicons name="remove" size={18} color={COLORS.text} />
+                  </Pressable>
+                  <Text style={[ss.timeValue, { color: COLORS.text }]}>{lembreteHora}</Text>
+                  <Pressable
+                    onPress={() => mudarHora(1)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("reminder_later", { defaultValue: "Mais tarde" })}
+                    style={[ss.stepBtn, { borderColor: COLORS.border }]}
+                  >
+                    <Ionicons name="add" size={18} color={COLORS.text} />
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {/* Ligado aqui mas sem permissão no sistema (tirada depois) */}
+            {lembreteAtivo && permissao !== "sim" && (
+              <Pressable onPress={abrirDefinicoesDoSistema} style={[ss.row, { borderColor: COLORS.border }]}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text style={[ss.rowSub, { color: COLORS.danger }]}>
+                    {t("reminder_blocked_note", {
+                      defaultValue: "As notificações da WrapSheet estão desligadas nas definições do telemóvel.",
+                    })}
+                  </Text>
+                  <Text style={[ss.rowValue, { color: COLORS.accent, marginTop: 4 }]}>
+                    {t("reminder_open_settings", { defaultValue: "Abrir definições" })}
+                  </Text>
+                </View>
+                <Ionicons name="open-outline" size={18} color={COLORS.sub} />
+              </Pressable>
+            )}
+          </Section>
+        )}
 
         {/* Subscrição */}
         <Section title={t("settings_section_subscription", { defaultValue: "Subscrição" })} COLORS={COLORS}>
@@ -273,5 +408,14 @@ const ss = StyleSheet.create({
   rowRight: { flexDirection: "row", alignItems: "center" },
   rowValue: { fontSize: 15 },
   rowSub: { fontSize: 13 },
+  stepBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  timeValue: { fontSize: 17, fontWeight: "700", minWidth: 64, textAlign: "center", fontVariant: ["tabular-nums"] },
   version: { textAlign: "center", marginTop: 16, fontSize: 13 },
 });

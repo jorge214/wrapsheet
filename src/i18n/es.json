@@ -643,5 +643,21 @@
   "plan_manage_cta": "Gestionar suscripción",
   "plan_manage_note_play": "Gestiona o cancela la suscripción en la app Play Store, en Pagos y suscripciones › Suscripciones.",
   "plan_manage_note_apple_device": "Te suscribiste en un iPhone o iPad: gestiona o cancela la suscripción en los ajustes de la App Store de ese dispositivo.",
-  "plan_manage_note_elsewhere": "Te suscribiste en otra plataforma: gestiona o cancela la suscripción donde la contrataste."
+  "plan_manage_note_elsewhere": "Te suscribiste en otra plataforma: gestiona o cancela la suscripción donde la contrataste.",
+  "reminder_section": "Notificaciones",
+  "reminder_daily": "Recordatorio diario",
+  "reminder_daily_sub": "Una notificación para que registres las horas del día.",
+  "reminder_time": "Hora",
+  "reminder_earlier": "Más temprano",
+  "reminder_later": "Más tarde",
+  "reminder_blocked_note": "Las notificaciones de WrapSheet están desactivadas en los ajustes del móvil.",
+  "reminder_open_settings": "Abrir ajustes",
+  "reminder_denied_title": "Notificaciones desactivadas",
+  "reminder_denied_msg": "Para recibir el recordatorio, permite las notificaciones de WrapSheet en los ajustes del móvil.",
+  "reminder_not_now": "Ahora no",
+  "reminder_yes": "Sí",
+  "reminder_suggest_msg": "¿Quieres un recordatorio a las {{hora}} para registrar las horas del día? Puedes cambiar la hora o desactivarlo en Ajustes.",
+  "reminder_notif_title": "Horas de hoy",
+  "reminder_notif_body": "Registra las horas del día mientras lo recuerdas todo.",
+  "reminder_channel_name": "Recordatorios"
 }
