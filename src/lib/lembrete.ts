@@ -14,8 +14,11 @@
 // Na web não existe: lembrete.web.ts é a versão vazia, e o expo-notifications
 // nem entra no pacote web.
 //
+// • Sem sessão fica em pausa (nada agendado, a escolha guardada) e volta com
+//   ela — ver definirSessao.
+//
 // "Dia preenchido": quando a pessoa edita, NESTE aparelho, uma linha de dia
-// com a data de hoje (ou acrescenta uma). Não se olha para as folhas
+// com a data de hoje ou de ontem (ou acrescenta uma). Não se olha para as folhas
 // guardadas: uma folha nova já traz os dias com 08:00–18:00 por omissão, por
 // isso "há horas no dia de hoje" não queria dizer que alguém as preencheu —
 // e ler as folhas todas a cada tecla ou a cada regresso da app também não.
@@ -27,7 +30,7 @@ import { Linking, Platform } from "react-native";
 import i18n from "../i18n/i18n";
 import {
   arrumarPreenchidos,
-  chaveDia,
+  diasQueContam,
   diferencas,
   DIAS_AGENDADOS,
   HORA_POR_OMISSAO,
@@ -117,6 +120,9 @@ export function abrirDefinicoesDoSistema(): void {
  * definições do sistema.
  */
 export async function ligarLembrete(hora?: string): Promise<Permissao> {
+  // Uma escolha explícita (aqui ou ao desligar) é a resposta à sugestão única:
+  // quem já ligou ou desligou nas Definições não volta a ser perguntado.
+  await marcarSugestaoMostrada();
   const p = await pedirPermissao().catch((): Permissao => "bloqueada");
   if (p !== "sim") return p;
   const atual = await lerLembrete();
@@ -126,6 +132,7 @@ export async function ligarLembrete(hora?: string): Promise<Permissao> {
 }
 
 export async function desligarLembrete(): Promise<void> {
+  await marcarSugestaoMostrada();
   const atual = await lerLembrete();
   if (atual.ativo) await gravarLembrete({ ...atual, ativo: false });
   await reagendarLembrete(); // cancela os nossos (e só os nossos)
@@ -169,6 +176,19 @@ async function lerPreenchidos(agora: Date): Promise<string[]> {
   }
 }
 
+// Sem sessão o lembrete fica em PAUSA: nada agendado, mas a escolha (ativo e
+// hora) fica guardada. A sessão pode cair sem ninguém tocar em nada (conta
+// apagada noutro aparelho, refresh token inválido, 23503 no sync) e um
+// "preenche as horas" de uma conta que já não está lá não faz sentido. Quando
+// a sessão volta, o lembrete volta com ela. Quem diz se há sessão é o
+// LembreteObservador; até ele dizer, conta como havendo (é o que os testes usam).
+let pausadoSemSessao = false;
+
+/** O LembreteObservador avisa se há sessão. Não reagenda: quem chama decide quando. */
+export function definirSessao(temSessao: boolean): void {
+  pausadoSemSessao = !temSessao;
+}
+
 async function reagendarAgora(): Promise<void> {
   const pref = await lerLembrete();
   const agendados = await Notifications.getAllScheduledNotificationsAsync();
@@ -177,7 +197,7 @@ async function reagendarAgora(): Promise<void> {
   // Sem permissão (tirada nas definições do sistema) não se agenda nada; o
   // interruptor fica ligado e as Definições avisam. Volta sozinho quando a
   // permissão voltar (o regresso ao primeiro plano reagenda).
-  if (pref.ativo && hora && (await estadoPermissao()) === "sim") {
+  if (pref.ativo && !pausadoSemSessao && hora && (await estadoPermissao()) === "sim") {
     const agora = new Date();
     desejados = lembretesAgendar(agora, hora, await lerPreenchidos(agora), DIAS_AGENDADOS, i18n.language || "");
   }
@@ -203,27 +223,28 @@ async function reagendarAgora(): Promise<void> {
 
 /* ---------- Dia preenchido ---------- */
 
-let ultimoNotado = "";
+const notados = new Set<string>();
 
 /**
  * Uma linha de dia foi editada (ou acrescentada) numa folha. Se a data dela
- * for HOJE, o lembrete de hoje deixa de ser preciso. Chamado a cada tecla:
- * depois da primeira vez no dia não faz nada (nem lê o armazenamento).
+ * for HOJE (ou ONTEM, para o lembrete de madrugada — ver diasQueContam e
+ * MADRUGADA_ATE_H), o lembrete desse dia deixa de ser preciso. Chamado a cada
+ * tecla: depois da primeira vez para cada data não faz nada (nem lê o
+ * armazenamento).
  */
 export function notarDiaEditado(data: unknown): void {
   if (typeof data !== "string") return;
   const agora = new Date();
-  const hoje = chaveDia(agora);
-  if (data !== hoje || ultimoNotado === hoje) return;
-  ultimoNotado = hoje;
+  if (!diasQueContam(agora).includes(data) || notados.has(data)) return;
+  notados.add(data);
   (async () => {
     const lista = await lerPreenchidos(agora);
-    if (!lista.includes(hoje)) {
-      await AsyncStorage.setItem(KEY_PREENCHIDOS, JSON.stringify(arrumarPreenchidos([...lista, hoje], agora)));
+    if (!lista.includes(data)) {
+      await AsyncStorage.setItem(KEY_PREENCHIDOS, JSON.stringify(arrumarPreenchidos([...lista, data], agora)));
     }
     if ((await lerLembrete()).ativo) reagendarEmBreve(2000);
   })().catch(() => {
-    ultimoNotado = ""; // tenta outra vez na próxima tecla
+    notados.delete(data); // tenta outra vez na próxima tecla
   });
 }
 

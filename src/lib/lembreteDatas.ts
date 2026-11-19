@@ -59,9 +59,44 @@ export function chaveDia(d: Date): string {
   return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 }
 
+/**
+ * Até que hora o lembrete ainda é o "fim do dia" ANTERIOR. Quem acaba de filmar
+ * tarde e escolhe 00:30 está a pensar no dia que acabou de trabalhar, não no
+ * que começou há meia hora: o lembrete das 00:30 de 20/11 é o das horas de
+ * 19/11, e é o 19/11 preenchido que o cala. Das 06:00 em diante é o próprio dia.
+ */
+export const MADRUGADA_ATE_H = 6;
+
+/** O dia de trabalho a que diz respeito um lembrete que dispara no dia `diaCal` (ano, mês, dia) à `hora`. */
+function diaDeTrabalho(y: number, mo: number, diaCal: number, hora: Hora): string {
+  const recua = hora.h < MADRUGADA_ATE_H ? 1 : 0;
+  // O meio-dia nunca cai numa mudança de hora: dá o dia de calendário certo
+  return chaveDia(new Date(y, mo, diaCal - recua, 12, 0, 0, 0));
+}
+
+/**
+ * Os dias que uma linha editada AGORA pode calar: hoje e ontem. Ontem conta
+ * porque, com um lembrete de madrugada (00:30), quem preenche a linha de
+ * ontem às 00:10 ainda vai receber o lembrete de ontem daí a 20 minutos.
+ * Marcar ontem quando o lembrete é às 20:00 não muda nada (o de ontem já
+ * passou), por isso não é preciso saber a hora escolhida.
+ */
+export function diasQueContam(agora: Date): string[] {
+  const y = agora.getFullYear();
+  const mo = agora.getMonth();
+  const d = agora.getDate();
+  return [chaveDia(new Date(y, mo, d, 12)), chaveDia(new Date(y, mo, d - 1, 12))];
+}
+
 export type Agendamento = {
-  /** Dia de calendário a que o lembrete diz respeito ("2026-11-19") */
+  /** Dia de calendário em que o lembrete dispara ("2026-11-19") */
   dia: string;
+  /**
+   * Dia de trabalho a que diz respeito: o próprio `dia`, ou a véspera quando a
+   * hora é de madrugada (antes das 06:00 — ver MADRUGADA_ATE_H). É este que,
+   * preenchido, cala o lembrete.
+   */
+  refere: string;
   /** Quando dispara */
   quando: Date;
   /** Identificador da notificação: muda com o dia, a hora, a etiqueta (a língua do texto) e o instante */
@@ -75,7 +110,8 @@ export const eDoLembrete = (id: unknown) => typeof id === "string" && id.startsW
 /**
  * Os lembretes a agendar: um por dia, de hoje até `dias` - 1 dias depois, à
  * hora escolhida. Ficam de fora os que já passaram (hoje, se a hora já foi) e
- * os dias já preenchidos.
+ * os de dias de trabalho já preenchidos (com uma hora de madrugada, o dia de
+ * trabalho é a véspera — ver MADRUGADA_ATE_H).
  *
  * Mudança de hora: o dia é construído pelo calendário (ano, mês, dia + i), por
  * isso a hora local fica certa nos dias de 23 e de 25 horas. Uma hora que não
@@ -104,10 +140,11 @@ export function lembretesAgendar(
   for (let i = 0; i < dias; i++) {
     // O meio-dia nunca cai numa mudança de hora: dá o dia de calendário certo
     const dia = chaveDia(new Date(y, mo, d + i, 12, 0, 0, 0));
-    if (feitos.has(dia)) continue;
+    const refere = diaDeTrabalho(y, mo, d + i, hora);
+    if (feitos.has(refere)) continue;
     const quando = new Date(y, mo, d + i, hora.h, hora.m, 0, 0);
     if (quando.getTime() <= agora.getTime()) continue;
-    out.push({ dia, quando, id: idDoLembrete(dia, hora, etiqueta, quando) });
+    out.push({ dia, refere, quando, id: idDoLembrete(dia, hora, etiqueta, quando) });
   }
   return out;
 }

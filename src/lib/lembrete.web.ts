@@ -22,6 +22,7 @@ export async function ligarLembrete(_hora?: string): Promise<Permissao> {
 export async function desligarLembrete(): Promise<void> {}
 export async function mudarHoraLembrete(_hora: string): Promise<void> {}
 export async function reagendarLembrete(): Promise<void> {}
+export function definirSessao(_temSessao: boolean): void {}
 export function notarDiaEditado(_data: unknown): void {}
 export async function deveSugerirLembrete(): Promise<boolean> {
   return false;

@@ -182,7 +182,53 @@ describe("dia preenchido", () => {
   });
 });
 
+describe("lembrete de madrugada", () => {
+  it("às 00:30: preencher ONTEM às 00:10 cala o lembrete de daí a 20 minutos", async () => {
+    vi.setSystemTime(new Date(2026, 10, 25, 0, 10)); // 25/11 00:10 (datas que nenhum outro teste nota)
+    await L.ligarLembrete("00:30");
+    expect(nossas()[0]).toContain("2026-11-25T00:30");
+    L.notarDiaEditado("2026-11-24");
+    await vi.advanceTimersByTimeAsync(2100);
+    await L.reagendarLembrete();
+    const n = nossas();
+    expect(n).toHaveLength(13);
+    expect(n[0]).toContain("2026-11-26T00:30");
+  });
+});
+
+describe("sessão", () => {
+  afterEach(() => L.definirSessao(true));
+
+  it("sem sessão fica em pausa: nada agendado, a escolha guardada; volta com a sessão", async () => {
+    agendadas.set("outra-app-coisa", { identifier: "outra-app-coisa" });
+    await L.ligarLembrete();
+    expect(nossas()).toHaveLength(14);
+    L.definirSessao(false);
+    await L.reagendarLembrete();
+    expect(ids()).toEqual(["outra-app-coisa"]);
+    expect(await L.lerLembrete()).toEqual({ ativo: true, hora: "20:00" });
+    L.definirSessao(true);
+    await L.reagendarLembrete();
+    expect(nossas()).toHaveLength(14);
+  });
+
+  it("em pausa, voltar à app não estende a janela", async () => {
+    await L.ligarLembrete();
+    L.definirSessao(false);
+    await L.reagendarLembrete();
+    vi.setSystemTime(new Date(2026, 10, 22, 9, 0));
+    await L.reagendarLembrete();
+    expect(nossas()).toEqual([]);
+  });
+});
+
 describe("sugestão", () => {
+  it("ligar e desligar nas Definições conta como resposta: a sugestão já não aparece", async () => {
+    await L.ligarLembrete();
+    await L.desligarLembrete();
+    expect(await L.deveSugerirLembrete()).toBe(false);
+  });
+
   it("aparece uma vez por aparelho", async () => {
     expect(await L.deveSugerirLembrete()).toBe(true);
     await L.marcarSugestaoMostrada();

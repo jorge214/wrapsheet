@@ -29,7 +29,6 @@ import {
 } from "../../src/lib/storeRules";
 import { supabase } from "../../src/lib/supabase";
 import { clearLocalUserData, forgetLastUser } from "../../src/storage/clearLocal";
-import { desligarLembrete } from "../../src/lib/lembrete";
 import { useTheme } from "../../src/theme/ThemeProvider";
 
 export default function AccountScreen() {
@@ -96,9 +95,6 @@ export default function AccountScreen() {
     // Tudo é sincronizado para a cloud a cada gravação, por isso não se perde
     // nada: na próxima sessão descarrega-se o que é da conta certa.
     await clearLocalUserData();
-    // O lembrete diário é do aparelho, mas "preenche as horas" sem conta não
-    // faz sentido (e num aparelho partilhado seria o lembrete de outra pessoa)
-    await desligarLembrete().catch(() => {});
     await forgetLastUser();
     await signOut();
     router.replace("/auth/login");
@@ -166,9 +162,6 @@ export default function AccountScreen() {
     // A conta morreu — os dados locais também: senão ficavam no aparelho e
     // a próxima conta a entrar herdava-os (e o sync enviava-os para ela).
     await clearLocalUserData();
-    // O lembrete diário é do aparelho, mas "preenche as horas" sem conta não
-    // faz sentido (e num aparelho partilhado seria o lembrete de outra pessoa)
-    await desligarLembrete().catch(() => {});
     await forgetLastUser();
     await signOut();
     router.replace("/auth/login");

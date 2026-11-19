@@ -10,6 +10,7 @@ import {
   andarHora,
   arrumarPreenchidos,
   chaveDia,
+  diasQueContam,
   diferencas,
   eDoLembrete,
   horaOuOmissao,
@@ -136,6 +137,67 @@ describe("lembretesAgendar", () => {
     // Em novembro Lisboa está em UTC+0: 07:30 locais = 07:30Z
     expect(l[0].id).toBe(`lembrete-diario:2026-11-19T07:30|pt@${Date.UTC(2026, 10, 19, 7, 30)}`);
     expect(idDoLembrete("2026-11-19", H20)).toBe("lembrete-diario:2026-11-19T20:00");
+  });
+});
+
+describe("lembrete de madrugada (antes das 06:00 é o fim do dia anterior)", () => {
+  const H0030 = { h: 0, m: 30 };
+
+  it("às 20:00 o dia de trabalho é o próprio dia", () => {
+    const l = lembretesAgendar(new Date(2026, 10, 19, 15, 0), H20, [], 2);
+    expect(l.map((a) => [a.dia, a.refere])).toEqual([
+      ["2026-11-19", "2026-11-19"],
+      ["2026-11-20", "2026-11-20"],
+    ]);
+  });
+
+  it("00:30: o lembrete de 20/11 é o das horas de 19/11", () => {
+    // 19/11 22:00: a das 00:30 de 19/11 já passou; a primeira é 20/11 00:30
+    const l = lembretesAgendar(new Date(2026, 10, 19, 22, 0), H0030, [], 3);
+    expect(l.map((a) => [a.dia, a.refere])).toEqual([
+      ["2026-11-20", "2026-11-19"],
+      ["2026-11-21", "2026-11-20"],
+    ]);
+    expect(l[0].quando.getHours()).toBe(0);
+    expect(l[0].quando.getMinutes()).toBe(30);
+  });
+
+  it("00:30 e 19/11 preenchido às 22:00: o de 20/11 00:30 já não vem (o caso dos revisores)", () => {
+    const l = lembretesAgendar(new Date(2026, 10, 19, 22, 0), H0030, ["2026-11-19"]);
+    // 14 dias a partir de 19/11 (19..02/12): 19/11 00:30 já passou, 20/11 cala-se → 12
+    expect(l).toHaveLength(12);
+    expect(l[0].dia).toBe("2026-11-21");
+    expect(l[0].refere).toBe("2026-11-20");
+  });
+
+  it("00:30 e 19/11 preenchido às 00:10 de 20/11: o de daí a 20 minutos cala-se", () => {
+    const l = lembretesAgendar(new Date(2026, 10, 20, 0, 10), H0030, ["2026-11-19"], 2);
+    expect(dias(l)).toEqual(["2026-11-21"]);
+  });
+
+  it("a fronteira: 05:30 ainda é a véspera, 06:00 já é o próprio dia", () => {
+    const agora = new Date(2026, 10, 19, 3, 0);
+    expect(lembretesAgendar(agora, { h: 5, m: 30 }, [], 1)[0].refere).toBe("2026-11-18");
+    expect(lembretesAgendar(agora, { h: 6, m: 0 }, [], 1)[0].refere).toBe("2026-11-19");
+  });
+
+  it("a véspera atravessa o ano: 01/01/2027 00:30 é o lembrete de 31/12/2026", () => {
+    const l = lembretesAgendar(new Date(2026, 11, 31, 9, 0), H0030, [], 2);
+    expect(l.map((a) => [a.dia, a.refere])).toEqual([["2027-01-01", "2026-12-31"]]);
+    expect(lembretesAgendar(new Date(2026, 11, 31, 9, 0), H0030, ["2026-12-31"], 2)).toEqual([]);
+  });
+
+  it("29/03/2026: a 01:30 que não existe (dispara 02:30) é o lembrete de 28/03", () => {
+    const l = lembretesAgendar(new Date(2026, 2, 28, 9, 0), { h: 1, m: 30 }, [], 2);
+    expect(l.map((a) => [a.dia, a.refere])).toEqual([["2026-03-29", "2026-03-28"]]);
+    expect(lembretesAgendar(new Date(2026, 2, 28, 9, 0), { h: 1, m: 30 }, ["2026-03-28"], 2)).toEqual([]);
+  });
+
+  it("diasQueContam: hoje e ontem, também na virada do ano e em 29/02", () => {
+    expect(diasQueContam(new Date(2027, 0, 1, 0, 10))).toEqual(["2027-01-01", "2026-12-31"]);
+    expect(diasQueContam(new Date(2028, 2, 1, 23, 0))).toEqual(["2028-03-01", "2028-02-29"]);
+    // 25/10/2026 tem 25 h: às 23:30 continua a ser 25/10
+    expect(diasQueContam(new Date(2026, 9, 25, 23, 30))).toEqual(["2026-10-25", "2026-10-24"]);
   });
 });
 

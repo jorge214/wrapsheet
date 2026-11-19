@@ -135,6 +135,15 @@ também para o runtime `1.1.0` a partir de um commit SEM `expo-notifications`
 As notificações são só LOCAIS (`src/lib/lembrete.ts`; `.web.ts` vazio):
 `plugins/withSemPushRemoto.js` tira o `aps-environment` que o plugin do
 `expo-notifications` mete sempre, e tem de ficar ANTES dele na lista de plugins.
+O ícone da notificação no Android é `assets/images/notification-icon.png`
+(96×96, branco, o glifo recortado a ~85% da tela — o monocromático adaptativo
+tem o glifo em 35% da tela e saía minúsculo); é recurso nativo, só muda com
+uma build. Desde a 1.3.0 o `expo-notifications` entra no arranque, e no **Expo
+Go do Android** isso dá um erro vermelho no LogBox a cada arranque ("Android
+Push notifications ... removed from Expo Go"): é só aviso de dev, não crasha —
+para testar o lembrete a sério é preciso uma build de desenvolvimento.
+O lembrete fica em PAUSA sem sessão (nada agendado, a escolha guardada) e
+volta quando a sessão volta — terminar sessão não o desliga.
 
 **Publicar uma OTA de produção** tem três armadilhas: `.env.local` aponta à
 Supabase de DEV (pô-lo de lado e `EXPO_NO_DOTENV=1`), a cache do Metro guarda
@@ -143,9 +152,11 @@ o URL inlinado (`--clear-cache`) e as chaves `EXPO_PUBLIC_REVENUECAT_IOS_KEY` e
 (exportar AS DUAS no comando — sem a `goog_`, o Android volta em silêncio a
 "subscrição ainda não disponível"). Depois de publicar,
 `node scripts/ota-verifica.mjs <id-do-update> [ios|android]` (uma vez por
-plataforma, iOS por omissão) pede o manifesto de produção e prova o bundle que
-os aparelhos vão receber (Supabase de produção, sem dev, a chave da loja dessa
-plataforma — `appl_` ou `goog_` —, código novo). O bundle iOS é bytecode Hermes: strings
+plataforma, iOS por omissão) pede o manifesto de produção do runtime do
+`app.json` e prova o bundle que os aparelhos vão receber (Supabase de
+produção, sem dev, a chave da loja dessa plataforma — `appl_` ou `goog_` —,
+código novo). Um id que não bate certo conta como falha. Para uma OTA às
+builds antigas, publicada a partir de um commit antigo, junta `--runtime 1.1.0`. O bundle iOS é bytecode Hermes: strings
 com acentos estão em UTF-16, o `grep` diz "Binary file" e mente.
 
 ## Antes de dizer que está feito

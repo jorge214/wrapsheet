@@ -265,7 +265,7 @@ export default function SettingsScreen() {
                 <View style={{ flex: 1, paddingRight: 12 }}>
                   <Text style={[ss.rowSub, { color: COLORS.danger }]}>
                     {t("reminder_blocked_note", {
-                      defaultValue: "As notificações da WrapSheet estão desligadas nas definições do telemóvel.",
+                      defaultValue: "As notificações do WrapSheet estão desligadas nas definições do dispositivo.",
                     })}
                   </Text>
                   <Text style={[ss.rowValue, { color: COLORS.accent, marginTop: 4 }]}>

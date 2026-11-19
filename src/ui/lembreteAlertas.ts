@@ -21,7 +21,7 @@ export function explicarSemPermissao(): void {
     t("reminder_denied_title", "Notificações desligadas"),
     t(
       "reminder_denied_msg",
-      "Para receberes o lembrete, permite as notificações da WrapSheet nas definições do telemóvel."
+      "Para receberes o lembrete, permite as notificações do WrapSheet nas definições do dispositivo."
     ),
     [
       { text: t("reminder_not_now", "Agora não"), style: "cancel" },
