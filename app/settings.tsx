@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 import { router, useFocusEffect } from "expo-router";
 import { useIsWide } from "../src/ui/useBreakpoint";
 import React from "react";
@@ -339,7 +340,8 @@ export default function SettingsScreen() {
         </Section>
 
         <Text style={[ss.version, { color: COLORS.sub }]}>
-          {t("settings_version", { defaultValue: "Versão 1.0.0" })}
+          {/* a versão do app.json (estava "1.0.0" fixo nas traduções) */}
+          {t("settings_version", { v: Constants.expoConfig?.version ?? "", defaultValue: "Versão {{v}}" })}
         </Text>
       </ScrollView>
     </SafeAreaView>

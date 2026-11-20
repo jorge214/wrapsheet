@@ -250,7 +250,7 @@
   "settings_section_subscription": "Subscription",
   "settings_terms_privacy": "Terms & Privacy Policy",
   "settings_title": "Settings",
-  "settings_version": "Version 1.0.0",
+  "settings_version": "Version {{v}}",
   "start_time": "Start time",
   "status_active": "Active",
   "status_archived": "Archived",

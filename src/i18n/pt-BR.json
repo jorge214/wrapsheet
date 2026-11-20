@@ -250,7 +250,7 @@
   "settings_section_subscription": "Assinatura",
   "settings_terms_privacy": "Termos e Política de Privacidade",
   "settings_title": "Configurações",
-  "settings_version": "Versão 1.0.0",
+  "settings_version": "Versão {{v}}",
   "start_time": "Hora de início",
   "status_active": "Ativo",
   "status_archived": "Arquivado",

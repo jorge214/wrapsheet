@@ -251,7 +251,7 @@
   "settings_section_subscription": "Abonnement",
   "settings_terms_privacy": "Voorwaarden & privacybeleid",
   "settings_title": "Instellingen",
-  "settings_version": "Versie 1.0.0",
+  "settings_version": "Versie {{v}}",
   "start_time": "Starttijd",
   "status_active": "Actief",
   "status_archived": "Gearchiveerd",

@@ -250,7 +250,7 @@
   "settings_section_subscription": "Abbonamento",
   "settings_terms_privacy": "Termini e Informativa sulla privacy",
   "settings_title": "Impostazioni",
-  "settings_version": "Versione 1.0.0",
+  "settings_version": "Versione {{v}}",
   "start_time": "Ora di inizio",
   "status_active": "Attivo",
   "status_archived": "Archiviato",
