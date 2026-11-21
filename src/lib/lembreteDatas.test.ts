@@ -12,6 +12,7 @@ import {
   chaveDia,
   diasQueContam,
   diferencas,
+  eCampoDeHoras,
   eDoLembrete,
   horaOuOmissao,
   idDoLembrete,
@@ -331,5 +332,12 @@ describe("proximoDosIds / qualDia", () => {
     expect(qualDia(amanha, agora)).toBe("amanha");
     expect(qualDia(new Date(2026, 10, 23, 18, 30), agora)).toBe("outro");
     expect(qualDia(new Date(2027, 0, 1, 0, 30), new Date(2026, 11, 31, 23, 50))).toBe("amanha");
+  });
+});
+
+describe("eCampoDeHoras", () => {
+  it("só as células de hora contam como dia preenchido (não a descrição nem o dinheiro)", () => {
+    for (const f of ["inicio", "fim", "refeicaoTrabalho"]) expect(eCampoDeHoras(f)).toBe(true);
+    for (const f of ["descricao", "data", "salarioDia", "refeicao", undefined]) expect(eCampoDeHoras(f)).toBe(false);
   });
 });

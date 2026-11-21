@@ -149,6 +149,16 @@ export function lembretesAgendar(
   return out;
 }
 
+/**
+ * Os campos de HORAS de uma linha de dia (as células de hora do editor: edTime
+ * em buildPdfHtml.ts). Só mexer num destes conta como "dia preenchido": um dia
+ * acrescentado ou duplicado nasce com horas por omissão, e a descrição ou o
+ * dinheiro da linha não dizem nada sobre as horas — contar esses calava o
+ * lembrete de hoje sem ninguém ter metido horas (achado da revisão de 21/11).
+ */
+export const CAMPOS_DE_HORAS = ["inicio", "fim", "refeicaoTrabalho"] as const;
+export const eCampoDeHoras = (f: unknown) => (CAMPOS_DE_HORAS as readonly unknown[]).includes(f);
+
 /** O instante (ms) que vai no fim do identificador ("…@1795201800000"), ou null. */
 export function instanteDoId(id: unknown): number | null {
   if (!eDoLembrete(id)) return null;

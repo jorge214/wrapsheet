@@ -66,14 +66,16 @@ export default function SettingsScreen() {
   // O próximo lembrete AGENDADO no sistema: a prova, sem esperar pela hora,
   // de que o lembrete está mesmo marcado (e o "hoje" desaparece quando o dia
   // de hoje já foi preenchido).
-  const [proximo, setProximo] = React.useState<Date | null>(null);
+  // undefined = ainda a ler; null = NADA agendado (diz-se, não fica em branco)
+  const [proximo, setProximo] = React.useState<Date | null | undefined>(undefined);
   const lerProximo = React.useCallback(() => {
+    // (proximoLembrete espera que o reagendar pendente acabe antes de ler)
     proximoLembrete()
       .then(setProximo)
       .catch(() => setProximo(null));
   }, []);
-  // O reagendar vai com atraso (700 ms) depois de mudar a hora: relê depois dele
-  const lerProximoDepois = () => setTimeout(lerProximo, 1500);
+  // De volta à app quem reagenda é o LembreteObservador (no mesmo evento): dá-lhe a vez
+  const lerProximoDepois = () => setTimeout(lerProximo, 500);
   useFocusEffect(
     React.useCallback(() => {
       if (!LEMBRETE_DISPONIVEL) return;
@@ -153,8 +155,9 @@ export default function SettingsScreen() {
   function mudarHora(passos: number) {
     const nova = andarHora(lembreteHora, passos);
     setLembreteHora(nova);
+    setProximo(undefined);
     mudarHoraLembrete(nova)
-      .then(lerProximoDepois)
+      .then(lerProximo)
       .catch(() => {});
   }
 
@@ -312,14 +315,21 @@ export default function SettingsScreen() {
             {/* O próximo agendado + uma notificação de teste daqui a 5 s */}
             {lembreteAtivo && permissao === "sim" && (
               <View style={[ss.row, { borderColor: COLORS.border }]}>
-                <Text style={[ss.rowSub, { color: COLORS.sub, flex: 1, paddingRight: 12 }]}>
-                  {proximo ? textoProximo(proximo) : ""}
-                </Text>
-                <Pressable onPress={experimentar} hitSlop={8} accessibilityRole="button">
-                  <Text style={[ss.rowValue, { color: COLORS.accent }]}>
-                    {t("reminder_test", { defaultValue: "Experimentar agora" })}
+                {/* texto em cima, botão por baixo: com letra grande não se espremem */}
+                <View style={{ flex: 1 }}>
+                  <Text style={[ss.rowSub, { color: proximo === null ? COLORS.danger : COLORS.sub }]}>
+                    {proximo
+                      ? textoProximo(proximo)
+                      : proximo === null
+                        ? t("reminder_none", { defaultValue: "Nenhum lembrete agendado." })
+                        : " "}
                   </Text>
-                </Pressable>
+                  <Pressable onPress={experimentar} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
+                    <Text style={[ss.rowValue, { color: COLORS.accent, marginTop: 4 }]}>
+                      {t("reminder_test", { defaultValue: "Experimentar agora" })}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             )}
 
@@ -403,7 +413,9 @@ export default function SettingsScreen() {
         </Section>
 
         <Text style={[ss.version, { color: COLORS.sub }]}>
-          {/* a versão do app.json (estava "1.0.0" fixo nas traduções) */}
+          {/* a versão do app.json (estava "1.0.0" fixo nas traduções). No telemóvel, a
+              arrancar de uma OTA, é a do app.json do commit da OTA — pode ser maior
+              que a do binário da loja; o ecrã "Sobre" junta o id da OTA. */}
           {t("settings_version", { v: Constants.expoConfig?.version ?? "", defaultValue: "Versão {{v}}" })}
         </Text>
       </ScrollView>

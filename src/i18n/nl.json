@@ -665,5 +665,6 @@
   "reminder_tomorrow_at": "morgen om {{hora}}",
   "reminder_date_at": "{{dia}} om {{hora}}",
   "reminder_test": "Nu proberen",
-  "reminder_test_sent": "Over 5 seconden komt er een testmelding. Je kunt de app verlaten om hem te zien."
+  "reminder_test_sent": "Over 5 seconden komt er een testmelding. Je kunt de app verlaten om hem te zien.",
+  "reminder_none": "Geen herinnering gepland."
 }

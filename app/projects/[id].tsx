@@ -55,6 +55,7 @@ import { guardarDadosOuAdiar, lerDadosPendentes } from "../../src/storage/primei
 import { confirmacaoDeDados, lerMarcasRapido, marcarDadosConfirmados, marcarPasso } from "../../src/storage/primeirosPassos";
 import { editarCampoDia } from "../../src/storage/diaEdicao";
 import { notarDiaEditado } from "../../src/lib/lembrete";
+import { eCampoDeHoras } from "../../src/lib/lembreteDatas";
 import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
 import {
@@ -1021,7 +1022,7 @@ export default function ProjectEditor() {
       persist(next);
       pushRows(next);
       marcarDia(next);
-      notarDiaEditado(novo.data); // lembrete diário: um dia de hoje acrescentado
+      // (o lembrete diário NÃO conta um dia acrescentado: nasce com as horas por omissão)
       return;
     }
     if (d.type === "ws:toggleFolga" || d.type === "ws:toggleFeriado") {
@@ -1056,7 +1057,7 @@ export default function ProjectEditor() {
       persist(next);
       pushRows(next);
       marcarDia(next);
-      notarDiaEditado(clone.data);
+      // (nem um dia duplicado: são as horas de outro dia)
       return;
     }
     if (d.type === "ws:removeDay") {
@@ -1203,9 +1204,9 @@ export default function ProjectEditor() {
     // Uma linha de dia (com índice; sem ele é a linha B do cinema)
     if (d.k === "dia" && d.i != null && !Number.isNaN(Number(d.i))) {
       marcarDia(next);
-      // Lembrete diário: a linha de HOJE foi mexida — o lembrete de hoje cala-se
-      // (só faz alguma coisa na primeira vez do dia; ver src/lib/lembrete.ts)
-      notarDiaEditado(next.dias[Number(d.i)]?.data);
+      // Lembrete diário: as HORAS da linha de hoje foram mexidas — o lembrete de
+      // hoje cala-se (só os campos de horas; ver eCampoDeHoras e src/lib/lembrete.ts)
+      if (eCampoDeHoras(d.f)) notarDiaEditado(next.dias[Number(d.i)]?.data);
     }
   }
 

@@ -667,5 +667,6 @@
   "reminder_tomorrow_at": "amanhã às {{hora}}",
   "reminder_date_at": "{{dia}} às {{hora}}",
   "reminder_test": "Experimentar agora",
-  "reminder_test_sent": "Daqui a 5 segundos chega uma notificação de teste. Podes sair da app para a veres."
+  "reminder_test_sent": "Daqui a 5 segundos chega uma notificação de teste. Podes sair da app para a veres.",
+  "reminder_none": "Nenhum lembrete agendado."
 }

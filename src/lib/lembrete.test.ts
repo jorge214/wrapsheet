@@ -311,3 +311,11 @@ describe("com a app aberta, o próximo e o teste", () => {
     expect(mod.scheduleNotificationAsync).toBe(original);
   });
 });
+
+describe("o próximo lido logo a seguir a mudar a hora", () => {
+  it("espera o reagendar atrasado: mostra a hora NOVA, não a antiga", async () => {
+    await L.ligarLembrete(); // 20:00; são 15:00 de 19/11
+    await L.mudarHoraLembrete("18:30"); // o reagendar ficou para daqui a 700 ms
+    expect((await L.proximoLembrete())?.getTime()).toBe(new Date(2026, 10, 19, 18, 30).getTime());
+  });
+});

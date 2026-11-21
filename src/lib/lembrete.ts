@@ -240,9 +240,24 @@ async function reagendarAgora(): Promise<void> {
   }
 }
 
+/**
+ * Espera que o agendado fique em dia: o reagendar atrasado (700 ms depois de
+ * mudar a hora, 2 s depois de uma linha de hoje) corre JÁ, e espera-se a fila.
+ * Sem isto o "Próximo lembrete" lia o sistema a meio e mostrava a hora antiga.
+ */
+async function esperarAgendamento(): Promise<void> {
+  if (timerReagendar) {
+    clearTimeout(timerReagendar);
+    timerReagendar = null;
+    reagendarLembrete();
+  }
+  await fila;
+}
+
 /** O próximo lembrete agendado no sistema (null se não houver). Para as Definições. */
 export async function proximoLembrete(): Promise<Date | null> {
   try {
+    await esperarAgendamento();
     const ag = await Notifications.getAllScheduledNotificationsAsync();
     return proximoDosIds(
       ag.map((n) => n.identifier),

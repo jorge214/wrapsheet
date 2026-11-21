@@ -667,5 +667,6 @@
   "reminder_tomorrow_at": "tomorrow at {{hora}}",
   "reminder_date_at": "{{dia}} at {{hora}}",
   "reminder_test": "Try it now",
-  "reminder_test_sent": "A test notification will arrive in 5 seconds. You can leave the app to see it."
+  "reminder_test_sent": "A test notification will arrive in 5 seconds. You can leave the app to see it.",
+  "reminder_none": "No reminder scheduled."
 }
