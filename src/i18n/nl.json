@@ -659,5 +659,11 @@
   "reminder_suggest_msg": "Wil je om {{hora}} een herinnering om de uren van de dag in te vullen? Je kunt de tijd wijzigen of hem uitzetten in Instellingen.",
   "reminder_notif_title": "Uren van vandaag",
   "reminder_notif_body": "Vul de uren van vandaag in nu je alles nog weet.",
-  "reminder_channel_name": "Herinneringen"
+  "reminder_channel_name": "Herinneringen",
+  "reminder_next": "Volgende herinnering: {{quando}}",
+  "reminder_today_at": "vandaag om {{hora}}",
+  "reminder_tomorrow_at": "morgen om {{hora}}",
+  "reminder_date_at": "{{dia}} om {{hora}}",
+  "reminder_test": "Nu proberen",
+  "reminder_test_sent": "Over 5 seconden komt er een testmelding. Je kunt de app verlaten om hem te zien."
 }

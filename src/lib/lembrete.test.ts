@@ -29,10 +29,16 @@ const agendadas = new Map<string, any>();
 let perm = { granted: false, canAskAgain: true };
 let respostaAoPedido = { granted: true, canAskAgain: true };
 const pedidos: unknown[] = [];
+let handler: any = null;
+const erros: unknown[] = [];
+vi.mock("@sentry/react-native", () => ({ captureException: (e: unknown) => erros.push(e) }));
 vi.mock("expo-notifications", () => ({
+  setNotificationHandler: (h: any) => {
+    handler = h;
+  },
   IosAuthorizationStatus: { PROVISIONAL: 3 },
   AndroidImportance: { DEFAULT: 5 },
-  SchedulableTriggerInputTypes: { DATE: "date" },
+  SchedulableTriggerInputTypes: { DATE: "date", TIME_INTERVAL: "timeInterval" },
   DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
   getPermissionsAsync: async () => ({ ...perm }),
   requestPermissionsAsync: async (o: unknown) => {
@@ -63,6 +69,7 @@ beforeEach(() => {
   mem.clear();
   agendadas.clear();
   pedidos.length = 0;
+  erros.length = 0;
   perm = { granted: false, canAskAgain: true };
   respostaAoPedido = { granted: true, canAskAgain: true };
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -253,5 +260,54 @@ describe("toque na notificação", () => {
     expect(L.eToqueNoLembrete(resp({}))).toBe(false);
     expect(L.eToqueNoLembrete(resp({ lembrete: true }, "outra-acao"))).toBe(false);
     expect(L.eToqueNoLembrete(null)).toBe(false);
+  });
+});
+
+describe("com a app aberta, o próximo e o teste", () => {
+  const notif = (data: unknown) => ({ request: { content: { data } } });
+
+  it("o lembrete aparece também com a app ABERTA; notificações alheias não", async () => {
+    expect(handler).not.toBeNull();
+    expect(await handler.handleNotification(notif({ lembrete: true }))).toEqual({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    });
+    const alheia = await handler.handleNotification(notif({}));
+    expect(alheia.shouldShowBanner).toBe(false);
+  });
+
+  it("próximo lembrete: hoje às 20:00 (são 15:00); sem lembrete, nenhum", async () => {
+    expect(await L.proximoLembrete()).toBeNull();
+    await L.ligarLembrete();
+    expect((await L.proximoLembrete())?.getTime()).toBe(new Date(2026, 10, 19, 20, 0).getTime());
+  });
+
+  it("experimentar: uma notificação daqui a 5 s, fora do prefixo do lembrete (o reagendar não lhe toca)", async () => {
+    expect(await L.enviarTeste()).toBe("sim");
+    const teste = ids().filter((i) => i.startsWith("lembrete-teste:"));
+    expect(teste).toHaveLength(1);
+    const n = agendadas.get(teste[0]);
+    expect(n.trigger).toEqual({ type: "timeInterval", seconds: 5, channelId: "lembretes" });
+    expect(n.content.data).toEqual({ lembrete: true });
+    await L.reagendarLembrete(); // lembrete desligado: cancela os NOSSOS, não o de teste
+    expect(ids().filter((i) => i.startsWith("lembrete-teste:"))).toHaveLength(1);
+  });
+
+  it("experimentar sem permissão possível não agenda nada", async () => {
+    perm = { granted: false, canAskAgain: false };
+    expect(await L.enviarTeste()).toBe("bloqueada");
+    expect(ids()).toEqual([]);
+  });
+
+  it("um erro ao agendar não fica em silêncio: vai para o Sentry", async () => {
+    const original = (await import("expo-notifications")).scheduleNotificationAsync;
+    const mod: any = await import("expo-notifications");
+    const espia = vi.spyOn(mod, "scheduleNotificationAsync").mockRejectedValue(new Error("falhou"));
+    await L.ligarLembrete();
+    expect(erros.length).toBeGreaterThan(0);
+    espia.mockRestore();
+    expect(mod.scheduleNotificationAsync).toBe(original);
   });
 });

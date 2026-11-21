@@ -659,5 +659,11 @@
   "reminder_suggest_msg": "Quer um lembrete às {{hora}} para preencher as horas do dia? Você pode mudar o horário ou desativá-lo nas Configurações.",
   "reminder_notif_title": "Horas de hoje",
   "reminder_notif_body": "Registre as horas do dia enquanto ainda lembra de tudo.",
-  "reminder_channel_name": "Lembretes"
+  "reminder_channel_name": "Lembretes",
+  "reminder_next": "Próximo lembrete: {{quando}}",
+  "reminder_today_at": "hoje às {{hora}}",
+  "reminder_tomorrow_at": "amanhã às {{hora}}",
+  "reminder_date_at": "{{dia}} às {{hora}}",
+  "reminder_test": "Testar agora",
+  "reminder_test_sent": "Em 5 segundos chega uma notificação de teste. Você pode sair do app para vê-la."
 }

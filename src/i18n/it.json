@@ -659,5 +659,11 @@
   "reminder_suggest_msg": "Vuoi un promemoria alle {{hora}} per inserire le ore della giornata? Puoi cambiare l'ora o disattivarlo nelle Impostazioni.",
   "reminder_notif_title": "Ore di oggi",
   "reminder_notif_body": "Inserisci le ore di oggi finché ricordi tutto.",
-  "reminder_channel_name": "Promemoria"
+  "reminder_channel_name": "Promemoria",
+  "reminder_next": "Prossimo promemoria: {{quando}}",
+  "reminder_today_at": "oggi alle {{hora}}",
+  "reminder_tomorrow_at": "domani alle {{hora}}",
+  "reminder_date_at": "{{dia}} alle {{hora}}",
+  "reminder_test": "Prova ora",
+  "reminder_test_sent": "Tra 5 secondi arriverà una notifica di prova. Puoi uscire dall'app per vederla."
 }

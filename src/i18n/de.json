@@ -659,5 +659,11 @@
   "reminder_suggest_msg": "Möchtest du um {{hora}} eine Erinnerung, die Stunden des Tages einzutragen? Uhrzeit ändern oder ausschalten kannst du in den Einstellungen.",
   "reminder_notif_title": "Heutige Stunden",
   "reminder_notif_body": "Trag die Stunden von heute ein, solange du noch alles im Kopf hast.",
-  "reminder_channel_name": "Erinnerungen"
+  "reminder_channel_name": "Erinnerungen",
+  "reminder_next": "Nächste Erinnerung: {{quando}}",
+  "reminder_today_at": "heute um {{hora}}",
+  "reminder_tomorrow_at": "morgen um {{hora}}",
+  "reminder_date_at": "{{dia}} um {{hora}}",
+  "reminder_test": "Jetzt testen",
+  "reminder_test_sent": "In 5 Sekunden kommt eine Testbenachrichtigung. Du kannst die App verlassen, um sie zu sehen."
 }

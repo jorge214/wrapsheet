@@ -24,6 +24,12 @@ export async function mudarHoraLembrete(_hora: string): Promise<void> {}
 export async function reagendarLembrete(): Promise<void> {}
 export function definirSessao(_temSessao: boolean): void {}
 export function notarDiaEditado(_data: unknown): void {}
+export async function proximoLembrete(): Promise<Date | null> {
+  return null;
+}
+export async function enviarTeste(): Promise<Permissao> {
+  return "bloqueada";
+}
 export async function deveSugerirLembrete(): Promise<boolean> {
   return false;
 }

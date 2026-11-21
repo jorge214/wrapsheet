@@ -15,7 +15,10 @@ import {
   eDoLembrete,
   horaOuOmissao,
   idDoLembrete,
+  instanteDoId,
   lembretesAgendar,
+  proximoDosIds,
+  qualDia,
   lerHora,
 } from "./lembreteDatas";
 
@@ -296,5 +299,37 @@ describe("arrumarPreenchidos", () => {
   it("o que não é lista vira lista vazia", () => {
     expect(arrumarPreenchidos(null, agora)).toEqual([]);
     expect(arrumarPreenchidos("2026-01-01", agora)).toEqual([]);
+  });
+});
+
+// "Próximo lembrete: …" nas Definições. 21/11/2026, 18:05 em Lisboa (inverno, UTC+0).
+describe("proximoDosIds / qualDia", () => {
+  const agora = new Date(2026, 10, 21, 18, 5);
+  const hora = { h: 18, m: 30 };
+  const hoje = new Date(2026, 10, 21, 18, 30); // 18:30 de 21/11 = 2026-11-21T18:30Z
+  const amanha = new Date(2026, 10, 22, 18, 30);
+  const ids = [idDoLembrete("2026-11-22", hora, "pt", amanha), idDoLembrete("2026-11-21", hora, "pt", hoje)];
+
+  it("lê o instante do fim do identificador; o que não é nosso não tem", () => {
+    // 2026-11-21T18:30:00Z = 1795285800000 ms (Date.UTC, à mão: ver abaixo)
+    expect(Date.UTC(2026, 10, 21, 18, 30)).toBe(1795285800000);
+    expect(instanteDoId(ids[1])).toBe(1795285800000);
+    expect(instanteDoId("outra-app:1@1795285800000")).toBeNull();
+    expect(instanteDoId("lembrete-diario:2026-11-21T18:30")).toBeNull(); // sem instante
+  });
+
+  it("o próximo é o mais cedo que ainda não passou, seja qual for a ordem", () => {
+    expect(proximoDosIds(ids, agora)?.getTime()).toBe(hoje.getTime());
+    // às 18:31 o de hoje já passou: o próximo é o de amanhã
+    expect(proximoDosIds(ids, new Date(2026, 10, 21, 18, 31))?.getTime()).toBe(amanha.getTime());
+    expect(proximoDosIds([], agora)).toBeNull();
+    expect(proximoDosIds(["lembrete-teste:1@1795285800000"], agora)).toBeNull(); // o de teste não conta
+  });
+
+  it("hoje / amanhã / outro dia, pelo calendário local (também à volta do fim do ano)", () => {
+    expect(qualDia(hoje, agora)).toBe("hoje");
+    expect(qualDia(amanha, agora)).toBe("amanha");
+    expect(qualDia(new Date(2026, 10, 23, 18, 30), agora)).toBe("outro");
+    expect(qualDia(new Date(2027, 0, 1, 0, 30), new Date(2026, 11, 31, 23, 50))).toBe("amanha");
   });
 });

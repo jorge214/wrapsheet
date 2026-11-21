@@ -25,6 +25,7 @@
 // O que fica de fora: preencher noutro aparelho (a web) não cala o lembrete
 // do telemóvel. Um lembrete a mais é barato; tocar nele abre a lista.
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Sentry from "@sentry/react-native";
 import * as Notifications from "expo-notifications";
 import { Linking, Platform } from "react-native";
 import i18n from "../i18n/i18n";
@@ -37,8 +38,26 @@ import {
   horaOuOmissao,
   lembretesAgendar,
   lerHora,
+  proximoDosIds,
   type Agendamento,
 } from "./lembreteDatas";
+
+// Com a app ABERTA o iOS não mostra nada sem isto (e o Android só a põe na
+// gaveta): quem testava o lembrete com a app à frente não via a notificação.
+// Mostra-se também em primeiro plano — só as nossas (o lembrete e o de teste).
+Notifications.setNotificationHandler({
+  handleNotification: async (n) => {
+    const nossa = n.request.content.data?.lembrete === true;
+    return { shouldShowBanner: nossa, shouldShowList: nossa, shouldPlaySound: nossa, shouldSetBadge: false };
+  },
+});
+
+/** Um erro do agendamento não pode desaparecer em silêncio: vai para o Sentry. */
+const reportar = (e: unknown) => {
+  try {
+    Sentry.captureException(e, { tags: { area: "lembrete" } });
+  } catch {}
+};
 
 /** Existe nesta plataforma? (false na web) */
 export const LEMBRETE_DISPONIVEL = true;
@@ -156,7 +175,7 @@ let fila: Promise<unknown> = Promise.resolve();
 export function reagendarLembrete(): Promise<void> {
   const vez = fila.then(reagendarAgora);
   fila = vez.catch(() => {});
-  return vez.catch(() => {});
+  return vez.catch(reportar);
 }
 
 let timerReagendar: ReturnType<typeof setTimeout> | null = null;
@@ -217,8 +236,50 @@ async function reagendarAgora(): Promise<void> {
       identifier: a.id,
       content: { title, body, sound: true, data: { lembrete: true, dia: a.dia } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: a.quando, channelId: CANAL },
-    }).catch(() => {});
+    }).catch(reportar);
   }
+}
+
+/** O próximo lembrete agendado no sistema (null se não houver). Para as Definições. */
+export async function proximoLembrete(): Promise<Date | null> {
+  try {
+    const ag = await Notifications.getAllScheduledNotificationsAsync();
+    return proximoDosIds(
+      ag.map((n) => n.identifier),
+      new Date()
+    );
+  } catch (e) {
+    reportar(e);
+    return null;
+  }
+}
+
+/**
+ * "Experimentar agora": uma notificação daqui a 5 segundos, com o mesmo texto
+ * e o mesmo toque (abre a lista). Prova a permissão e a entrega sem esperar
+ * pela hora. Identificador próprio (`lembrete-teste:`), fora do prefixo do
+ * lembrete: o reagendar nunca lhe toca.
+ */
+export async function enviarTeste(): Promise<Permissao> {
+  const p = await pedirPermissao().catch((): Permissao => "bloqueada");
+  if (p !== "sim") return p;
+  try {
+    await garantirCanal();
+    await Notifications.scheduleNotificationAsync({
+      identifier: "lembrete-teste:" + Date.now(),
+      content: {
+        title: i18n.t("reminder_notif_title", { defaultValue: "Horas de hoje" }),
+        body: i18n.t("reminder_notif_body", { defaultValue: "Regista as horas do dia enquanto te lembras de tudo." }),
+        sound: true,
+        data: { lembrete: true },
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, channelId: CANAL },
+    });
+  } catch (e) {
+    reportar(e);
+    throw e;
+  }
+  return "sim";
 }
 
 /* ---------- Dia preenchido ---------- */

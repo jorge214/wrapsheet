@@ -149,6 +149,37 @@ export function lembretesAgendar(
   return out;
 }
 
+/** O instante (ms) que vai no fim do identificador ("…@1795201800000"), ou null. */
+export function instanteDoId(id: unknown): number | null {
+  if (!eDoLembrete(id)) return null;
+  const m = /@(\d+)$/.exec(id as string);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * O próximo lembrete agendado, a partir dos identificadores que o sistema diz
+ * ter pendentes (só os nossos, só os que ainda não passaram). Lê o instante do
+ * identificador em vez do `trigger` da notificação, que muda de forma entre
+ * iOS e Android. Serve para as Definições mostrarem "Próximo lembrete: …" —
+ * a prova, sem esperar pela hora, de que há mesmo um lembrete agendado.
+ */
+export function proximoDosIds(ids: readonly string[], agora: Date): Date | null {
+  let min: number | null = null;
+  for (const id of ids) {
+    const t = instanteDoId(id);
+    if (t != null && t > agora.getTime() && (min == null || t < min)) min = t;
+  }
+  return min == null ? null : new Date(min);
+}
+
+/** "hoje" / "amanhã" / outro dia, para o texto do próximo lembrete (dias de calendário LOCAIS). */
+export function qualDia(quando: Date, agora: Date): "hoje" | "amanha" | "outro" {
+  const k = chaveDia(quando);
+  if (k === chaveDia(agora)) return "hoje";
+  if (k === chaveDia(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1, 12))) return "amanha";
+  return "outro";
+}
+
 /**
  * A lista de dias preenchidos que vale a pena guardar: sem repetidos, só de
  * ontem em diante (os mais antigos já não decidem nada) e no máximo `max`.

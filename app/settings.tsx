@@ -16,18 +16,20 @@ import { canInstall, detectBrowser, isStandalone, promptInstall } from "../src/u
 import {
   abrirDefinicoesDoSistema,
   desligarLembrete,
+  enviarTeste,
   estadoPermissao,
   LEMBRETE_DISPONIVEL,
   lerLembrete,
   mudarHoraLembrete,
+  proximoLembrete,
   type Permissao,
 } from "../src/lib/lembrete";
-import { andarHora, HORA_POR_OMISSAO } from "../src/lib/lembreteDatas";
+import { andarHora, HORA_POR_OMISSAO, horaTexto, qualDia } from "../src/lib/lembreteDatas";
 import { ligarComExplicacao } from "../src/ui/lembreteAlertas";
 
 export default function SettingsScreen() {
   const { COLORS } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isWide = useIsWide();
   const { user } = useAuth();
 
@@ -61,6 +63,17 @@ export default function SettingsScreen() {
   const [lembreteHora, setLembreteHora] = React.useState(HORA_POR_OMISSAO);
   const [permissao, setPermissao] = React.useState<Permissao>("por_pedir");
   const [aLigar, setALigar] = React.useState(false);
+  // O próximo lembrete AGENDADO no sistema: a prova, sem esperar pela hora,
+  // de que o lembrete está mesmo marcado (e o "hoje" desaparece quando o dia
+  // de hoje já foi preenchido).
+  const [proximo, setProximo] = React.useState<Date | null>(null);
+  const lerProximo = React.useCallback(() => {
+    proximoLembrete()
+      .then(setProximo)
+      .catch(() => setProximo(null));
+  }, []);
+  // O reagendar vai com atraso (700 ms) depois de mudar a hora: relê depois dele
+  const lerProximoDepois = () => setTimeout(lerProximo, 1500);
   useFocusEffect(
     React.useCallback(() => {
       if (!LEMBRETE_DISPONIVEL) return;
@@ -75,15 +88,19 @@ export default function SettingsScreen() {
           })
           .catch(() => {});
       reler();
+      lerProximo();
       // De volta das definições do sistema o ecrã não ganha foco de novo
       const sub = AppState.addEventListener("change", (s) => {
-        if (s === "active") reler();
+        if (s === "active") {
+          reler();
+          lerProximoDepois(); // o regresso também reagenda
+        }
       });
       return () => {
         alive = false;
         sub.remove();
       };
-    }, [])
+    }, [lerProximo]) // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   async function toggleLembrete(ligar: boolean) {
@@ -98,15 +115,47 @@ export default function SettingsScreen() {
         setLembreteAtivo(false);
       }
       setPermissao(await estadoPermissao());
+      lerProximo();
     } finally {
       setALigar(false);
     }
   }
 
+  async function experimentar() {
+    const p = await enviarTeste().catch((): Permissao => "bloqueada");
+    setPermissao(await estadoPermissao());
+    if (p === "sim") {
+      Alert.alert(
+        t("reminder_test", { defaultValue: "Experimentar agora" }),
+        t("reminder_test_sent", {
+          defaultValue: "Daqui a 5 segundos chega uma notificação de teste. Podes sair da app para a veres.",
+        })
+      );
+    }
+  }
+
+  function textoProximo(d: Date): string {
+    const hora = horaTexto({ h: d.getHours(), m: d.getMinutes() });
+    const q = qualDia(d, new Date());
+    const quando =
+      q === "hoje"
+        ? t("reminder_today_at", { hora, defaultValue: "hoje às {{hora}}" })
+        : q === "amanha"
+          ? t("reminder_tomorrow_at", { hora, defaultValue: "amanhã às {{hora}}" })
+          : t("reminder_date_at", {
+              hora,
+              dia: d.toLocaleDateString(i18n.language, { weekday: "short", day: "numeric", month: "short" }),
+              defaultValue: "{{dia}} às {{hora}}",
+            });
+    return t("reminder_next", { quando, defaultValue: "Próximo lembrete: {{quando}}" });
+  }
+
   function mudarHora(passos: number) {
     const nova = andarHora(lembreteHora, passos);
     setLembreteHora(nova);
-    mudarHoraLembrete(nova).catch(() => {});
+    mudarHoraLembrete(nova)
+      .then(lerProximoDepois)
+      .catch(() => {});
   }
 
   const preset = getPreset(regionCode);
@@ -257,6 +306,20 @@ export default function SettingsScreen() {
                     <Ionicons name="add" size={18} color={COLORS.text} />
                   </Pressable>
                 </View>
+              </View>
+            )}
+
+            {/* O próximo agendado + uma notificação de teste daqui a 5 s */}
+            {lembreteAtivo && permissao === "sim" && (
+              <View style={[ss.row, { borderColor: COLORS.border }]}>
+                <Text style={[ss.rowSub, { color: COLORS.sub, flex: 1, paddingRight: 12 }]}>
+                  {proximo ? textoProximo(proximo) : ""}
+                </Text>
+                <Pressable onPress={experimentar} hitSlop={8} accessibilityRole="button">
+                  <Text style={[ss.rowValue, { color: COLORS.accent }]}>
+                    {t("reminder_test", { defaultValue: "Experimentar agora" })}
+                  </Text>
+                </Pressable>
               </View>
             )}
 
