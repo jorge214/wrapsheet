@@ -15,8 +15,8 @@ export type Dia = {
   cont?: string;             // marca manual "C" de horário contínuo (só visual, sem cálculo)
   salarioDia?: number;       // override do salário só deste dia (se vazio usa o global)
   inicio: string;            // HH:MM
-  refeicaoTrabalho: string;  // HH:MM (< 01:00 conta para HT)
-  jantarTrabalho: string;    // HH:MM (< 01:00 conta para HT)
+  refeicaoTrabalho: string;  // HH:MM, duração (conta para HT até 01:00)
+  jantarTrabalho: string;    // HH:MM, duração (conta para HT até 01:00)
   fim: string;               // HH:MM
   meioDia: boolean;
   tempoTransporteMin: number; // minutos (total do dia)
@@ -45,6 +45,10 @@ export type Dia = {
   folga?: boolean;
   /** Feriado obrigatório: dia normal a dobrar (salário e taxas × multFolga). */
   feriado?: boolean;
+
+  /** Marca do registo rápido (/hoje): quando a Entrada/Saída foram escritas
+   *  por lá. O motor NÃO lê isto (ver storage/registoMarca.ts). */
+  registo?: { entradaEm?: string; saidaEm?: string };
 };
 
 // Tipo canónico — valores sempre em percentagem (ex: 25 significa 25%)

@@ -38,7 +38,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        {/* Lembrete diário: reagenda ao voltar à app e abre a lista ao tocar na notificação */}
+        {/* Lembrete diário: reagenda ao voltar à app e abre o registo rápido ao tocar na notificação */}
         <LembreteObservador />
         <SyncProvider>
           <LivePreviewProvider>

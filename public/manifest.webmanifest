@@ -21,5 +21,18 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Registar hoje",
+      "url": "/hoje",
+      "icons": [
+        {
+          "src": "/pwa-icon.png",
+          "sizes": "1024x1024",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

@@ -49,6 +49,7 @@ import {
 } from "../../src/storage/profile";
 import { effectiveFiscalOf, getSettings } from "../../src/storage/appSettings";
 import { projectFinalValue } from "../../src/stats/monthSummary";
+import { HojeCartao } from "../../src/ui/HojeCartao";
 import { usePrivacy } from "../../src/ui/privacy";
 import { PrivacyToggle } from "../../src/ui/PrivacyToggle";
 import { useDevicePref } from "../../src/ui/devicePref";
@@ -746,6 +747,9 @@ export default function ProjectsScreen() {
         {/* Contas novas, ecrã largo (no telemóvel o cartão está na página
             inicial, que aqui não existe: o "/" abre já esta lista) */}
         {isWide && <PrimeirosPassos />}
+        {/* Registo rápido (/hoje), pela mesma razão: no ecrã largo é aqui que
+            a app abre. A lista já separa os cartões (gap), por isso sem margem. */}
+        {isWide && <HojeCartao style={{ marginBottom: 0 }} />}
         {displayList.map((p) => {
           const updatedLabel = p.updatedAt
             ? dayjs(p.updatedAt).isValid()

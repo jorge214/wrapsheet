@@ -13,6 +13,7 @@ import i18n from "../i18n/i18n";
 import { supabase } from "../lib/supabase";
 import { syncProjectToCloud } from "../sync/syncService";
 import { HORAS_EXEMPLO } from "./exemploMarca";
+import { semRegisto } from "./registoMarca";
 import { createProject, getProject, listArchivedProjects, listProjects, saveProject, type Dia, type ProjectState } from "./projects";
 
 export const MARCA_EXEMPLO = "exemplo_v1";
@@ -30,7 +31,9 @@ export function montarExemplo(p: ProjectState, hoje: Date, t: (k: string, o?: an
     const d = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate() - offset));
     return iso(d);
   };
-  const modelo = p.dias[0];
+  // O modelo é o dia de uma folha acabada de criar; se alguma vez trouxer a
+  // marca do registo rápido, os três dias de exemplo não a herdam.
+  const modelo = semRegisto(p.dias[0]);
   const filmagem = t("day_description_default", { defaultValue: "Filmagem" });
   // As horas vêm de HORAS_EXEMPLO: é por elas (e pelo título igual ao filme)
   // que se reconhece a folha de exemplo ainda intacta (ver exemploMarca.ts).

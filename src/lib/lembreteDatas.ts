@@ -67,9 +67,12 @@ export function chaveDia(d: Date): string {
  */
 export const MADRUGADA_ATE_H = 6;
 
+/** A hora é de madrugada (o lembrete é o do dia de trabalho ANTERIOR)? */
+export const eDeMadrugada = (hora: Hora) => hora.h < MADRUGADA_ATE_H;
+
 /** O dia de trabalho a que diz respeito um lembrete que dispara no dia `diaCal` (ano, mês, dia) à `hora`. */
 function diaDeTrabalho(y: number, mo: number, diaCal: number, hora: Hora): string {
-  const recua = hora.h < MADRUGADA_ATE_H ? 1 : 0;
+  const recua = eDeMadrugada(hora) ? 1 : 0;
   // O meio-dia nunca cai numa mudança de hora: dá o dia de calendário certo
   return chaveDia(new Date(y, mo, diaCal - recua, 12, 0, 0, 0));
 }
@@ -99,13 +102,64 @@ export type Agendamento = {
   refere: string;
   /** Quando dispara */
   quando: Date;
-  /** Identificador da notificação: muda com o dia, a hora, a etiqueta (a língua do texto) e o instante */
+  /** Identificador da notificação: muda com o dia, a hora, a etiqueta (a língua do texto; de madrugada também a versão do conteúdo) e o instante */
   id: string;
 };
 
 export const idDoLembrete = (dia: string, hora: Hora, etiqueta = "", quando?: Date) =>
   `${PREFIXO_ID}${dia}T${horaTexto(hora)}${etiqueta ? `|${etiqueta}` : ""}${quando ? `@${quando.getTime()}` : ""}`;
 export const eDoLembrete = (id: unknown) => typeof id === "string" && id.startsWith(PREFIXO_ID);
+
+/* ---------- O que vai DENTRO da notificação (e o que se lê no toque) ---------- */
+
+/**
+ * O conteúdo (`content.data`) de um lembrete. O toque abre o registo rápido no
+ * dia de TRABALHO, e esse só não é o dia em que a notificação dispara nos
+ * lembretes de madrugada: aí vai também `refere` (a véspera). Nos outros
+ * `refere` seria igual a `dia` e não vai — o conteúdo deles fica como sempre
+ * foi, e por isso as notificações que já estavam agendadas continuam a servir.
+ */
+export type DadosDoLembrete = { lembrete: true; dia: string; refere?: string };
+
+export function dadosDoLembrete(a: Pick<Agendamento, "dia" | "refere">): DadosDoLembrete {
+  return a.refere === a.dia ? { lembrete: true, dia: a.dia } : { lembrete: true, dia: a.dia, refere: a.refere };
+}
+
+/**
+ * Versão do conteúdo dos lembretes de madrugada. `diferencas` só olha para os
+ * identificadores: uma notificação já agendada fica com o conteúdo com que
+ * nasceu até o identificador mudar. As de madrugada agendadas antes de 25/11/2026
+ * não trazem `refere` e abriam o registo rápido no dia errado (o que começou
+ * há meia hora, não o que se acabou de trabalhar). Com a versão na etiqueta,
+ * os identificadores antigos deixam de ser desejados — são cancelados — e os
+ * novos são agendados, uma vez só: da segunda vez em diante já coincidem.
+ * Mudar o conteúdo outra vez = subir este número.
+ */
+export const VERSAO_MADRUGADA = "v2";
+
+/**
+ * A etiqueta que entra no identificador: a língua do texto e, de madrugada, a
+ * versão do conteúdo. Fora da madrugada o conteúdo não mudou, a etiqueta
+ * também não: ninguém com o lembrete às 20:00 vê as 14 notificações refeitas.
+ */
+export function etiquetaDoLembrete(hora: Hora, lingua: string): string {
+  return eDeMadrugada(hora) ? `${VERSAO_MADRUGADA}|${lingua}` : lingua;
+}
+
+const eDia = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+
+/**
+ * O dia a abrir quando se toca numa notificação com este conteúdo: o dia de
+ * trabalho (`refere`), senão o dia em que disparou (`dia`), senão null — a de
+ * "Experimentar agora" não traz dia nenhum. O conteúdo atravessa o sistema
+ * operativo e volta: lê-se sem confiar na forma.
+ */
+export function diaDoToque(dados: unknown): string | null {
+  if (!dados || typeof dados !== "object") return null;
+  const d = dados as { dia?: unknown; refere?: unknown };
+  if (eDia(d.refere)) return d.refere;
+  return eDia(d.dia) ? d.dia : null;
+}
 
 /**
  * Os lembretes a agendar: um por dia, de hoje até `dias` - 1 dias depois, à
@@ -119,7 +173,8 @@ export const eDoLembrete = (id: unknown) => typeof id === "string" && id.startsW
  * cai para a frente, como o relógio (02:30); uma hora que existe duas vezes
  * (01:30 de 25/10) dispara uma vez só, na primeira.
  *
- * `etiqueta` entra no identificador (a língua do texto): mudar de língua muda
+ * `etiqueta` entra no identificador (a língua do texto e, de madrugada, a
+ * versão do conteúdo — ver etiquetaDoLembrete): mudar de língua muda
  * os identificadores e as notificações são refeitas com o texto novo. O
  * instante também entra: quem muda de fuso (uma rodagem nos Açores ou em
  * Madrid) tem as mesmas datas e a mesma hora, mas noutro instante — sem ele as

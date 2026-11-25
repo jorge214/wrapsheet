@@ -7,24 +7,30 @@
 //   • quando a língua muda, também: o texto das notificações já agendadas é o
 //     da língua antiga (o reagendar refá-las, a língua entra no identificador);
 //   • um toque na notificação — com a app aberta, no fundo ou fechada — abre
-//     a lista de folhas, mas só com sessão (sem ela o AppShell manda para o
-//     login, como a qualquer outra rota).
+//     o registo rápido (/hoje) no dia de trabalho do lembrete (de madrugada é
+//     a véspera: vem no conteúdo da notificação), mas só com sessão (sem ela
+//     o AppShell manda para o login, como a qualquer outra rota).
 // Na web não faz nada (lembrete.web.ts).
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "../auth/AuthContext";
 import i18n from "../i18n/i18n";
-import { definirSessao, LEMBRETE_DISPONIVEL, ouvirToques, reagendarLembrete, ROTA_DO_LEMBRETE } from "../lib/lembrete";
+import { definirSessao, LEMBRETE_DISPONIVEL, ouvirToques, reagendarLembrete } from "../lib/lembrete";
+import { diaDoToque } from "../lib/lembreteDatas";
+import { rotaHoje } from "./rotaHoje";
 
 export function LembreteObservador() {
   const { session, loading } = useAuth();
   const temSessao = !!session?.user?.id;
-  const [pedido, setPedido] = useState(0);
+  // O toque à espera de ser atendido: o dia a abrir (null = sem dia, como na
+  // notificação de "Experimentar agora"). Um objeto novo por toque, para dois
+  // toques seguidos no mesmo dia contarem como dois.
+  const [pedido, setPedido] = useState<{ dia: string | null } | null>(null);
 
   useEffect(() => {
     if (!LEMBRETE_DISPONIVEL) return;
-    const pararToques = ouvirToques(() => setPedido((n) => n + 1));
+    const pararToques = ouvirToques((dados) => setPedido({ dia: diaDoToque(dados) }));
     return () => pararToques();
   }, []);
 
@@ -51,9 +57,12 @@ export function LembreteObservador() {
   // de o AuthContext ter lido a sessão guardada.
   useEffect(() => {
     if (!pedido || loading) return;
-    setPedido(0);
+    setPedido(null);
     if (!session) return;
-    const ir = () => router.navigate(ROTA_DO_LEMBRETE);
+    // navigate e não push: com o registo rápido já à frente não se empilha um
+    // segundo ecrã igual — fica um só, no dia do toque.
+    const destino = rotaHoje({ dia: pedido.dia });
+    const ir = () => router.navigate(destino);
     try {
       ir();
     } catch {

@@ -10,6 +10,8 @@ import { CondBox, getActiveProfile, getProfileById } from "./profile";
 import { formatoDoBlob, formatoDoResumo } from "./formato";
 import { baseRegiaoHE, heParaTabela } from "./horasExtraPerfil";
 import { mesDaFolhaCinema, primeiroDiaPublicidade, segundaDaSemana } from "./novaFolha";
+import { novaFolga, novoDia } from "./novoDia";
+import { diasSemRegisto, semRegisto, type RegistoDia } from "./registoMarca";
 import { semExemplo } from "./exemploMarca";
 import { zerosSemeados } from "./taxasZero";
 
@@ -48,6 +50,10 @@ export type Dia = {
   folga?: boolean;
   /** Feriado obrigatório: dia a dobrar. */
   feriado?: boolean;
+  /** Marca do registo rápido (/hoje): quando a Entrada/Saída foram escritas
+   *  por lá. Não entra em contas nem no PDF; as cópias não a levam (ver
+   *  registoMarca.ts). */
+  registo?: RegistoDia;
 };
 
 export type Ajudas = {
@@ -241,23 +247,10 @@ async function readIndexComFormato(key: string, prefix: string): Promise<Project
 
 /* ------------ Defaults ------------ */
 
+// Os valores com que um dia nasce vivem em novoDia.ts (um sítio só para a
+// folha nova, o "+ dia" do editor e o registo rápido).
 function defaultDia(date: string): Dia {
-  return {
-    descricao: i18n.t("day_description_default", { defaultValue: "Filmagem" }),
-    data: date,
-    continuo: false,
-    inicio: "08:00",
-    refeicaoTrabalho: "00:00",
-    jantarTrabalho: "00:00",
-    fim: "18:00",
-    meioDia: false,
-    tempoTransporteMin: 0,
-    diaSemTrabalho: false,
-    // Ajudas a 0 — só entram quando negociadas/cobradas. Horas extra SEM
-    // override: calculam automaticamente pelas condições do perfil (forçar
-    // um valor — incluindo 0 — faz-se na folha; apagar volta ao automático).
-    ajRefeicao: 0, ajViatura: 0, ajTelefone: 0, ajMaterial: 0, ajPerDiem: 0,
-  };
+  return novoDia(date, { descricao: i18n.t("day_description_default", { defaultValue: "Filmagem" }) });
 }
 
 /* ------ Cinema: semana de trabalho (5 dias + 2 folgas) ------ */
@@ -270,14 +263,11 @@ function defaultDia(date: string): Dia {
 // marcados a dobrar logo à nascença.
 export function cinemaWeekDias(monday: dayjs.Dayjs, autoFeriado: boolean, nDias: 5 | 6 = 5): Dia[] {
   const dias: Dia[] = [];
+  const filmagem = i18n.t("day_description_default", { defaultValue: "Filmagem" });
+  const folga = i18n.t("cinema_day_off", { defaultValue: "FOLGA" });
   for (let i = 0; i < 7; i++) {
     const iso = monday.add(i, "day").format("YYYY-MM-DD");
-    const base = defaultDia(iso);
-    if (i >= nDias) {
-      dias.push({ ...base, descricao: i18n.t("cinema_day_off", { defaultValue: "FOLGA" }), folga: true, inicio: "", fim: "" });
-    } else {
-      dias.push({ ...base, inicio: "08:00", fim: "19:00", ...(autoFeriado && isFeriadoPT(iso) ? { feriado: true } : {}) });
-    }
+    dias.push(i >= nDias ? novaFolga(iso, folga) : novoDia(iso, { descricao: filmagem, cinema: true, regiaoPT: autoFeriado }));
   }
   return dias;
 }
@@ -735,6 +725,8 @@ export async function duplicateProject(id: string): Promise<string> {
   const clone: ProjectState = {
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
+    // As horas da cópia não foram registadas em /hoje por ninguém (registoMarca.ts)
+    dias: diasSemRegisto(original.dias),
     projeto: {
       ...original.projeto,
       // O nome que a lista mostra é o título (ou, sem título, o filme): é a
@@ -781,6 +773,7 @@ export async function duplicateProjectToMonth(
   const clone: ProjectState = {
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
+    dias: diasSemRegisto(original.dias), // a cópia não leva a marca do registo rápido
     projeto: {
       ...original.projeto,
       mes,
@@ -826,7 +819,7 @@ export async function duplicateProjectNextWeek(id: string): Promise<string> {
   const dias: Dia[] = original.dias.map((d) => {
     const data = shift(d.data) || d.data;
     const n: any = {
-      ...d,
+      ...semRegisto(d), // as horas ficam em branco: a marca de quem as registou também
       data,
       inicio: "",
       fim: "",
@@ -987,6 +980,7 @@ export async function duplicateProjectToProfile(
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
     profileId: targetProfileId,
+    dias: diasSemRegisto(original.dias), // a cópia não leva a marca do registo rápido
     perfil: target ? blankPerfil(target as any) : original.perfil,
     tabela,
     condicoes: ehCinema ? original.condicoes : ((target as any)?.condicoes ?? original.condicoes),

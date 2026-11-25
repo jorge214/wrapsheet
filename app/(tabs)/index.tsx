@@ -12,6 +12,7 @@ import { getCurrentMonthSummary, MonthSummary } from "../../src/stats/monthSumma
 import { belongsToProfile, getProject, listProjects } from "../../src/storage/projects";
 import { getActiveProfileId } from "../../src/storage/profile";
 import { useTheme } from "../../src/theme/ThemeProvider";
+import { HojeCartao } from "../../src/ui/HojeCartao";
 import { usePrivacy } from "../../src/ui/privacy";
 import { PrimeirosPassos } from "../../src/ui/PrimeirosPassos";
 import { PrivacyToggle } from "../../src/ui/PrivacyToggle";
@@ -165,6 +166,10 @@ export default function HomeHub() {
               (e na web o clique no olho já não sobe até ao cartão). */}
           <PrivacyToggle color="rgba(255,255,255,0.75)" size={20} style={s.summaryEye} />
         </View>
+
+        {/* Registo rápido: a folha e o estado de hoje; o toque abre /hoje (não
+            grava nada daqui). Esconde-se enquanto não houver uma folha. */}
+        <HojeCartao />
 
         {/* Contas novas: registar um dia, exportar o PDF, completar o perfil */}
         <PrimeirosPassos />

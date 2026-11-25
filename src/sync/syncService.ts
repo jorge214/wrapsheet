@@ -151,6 +151,71 @@ async function uploadProfiles(userId: string): Promise<void> {
 
 /* ---------- Download Supabase → local (só o que é mais novo) ---------- */
 
+// Uma folha de cada vez no troço "ler a cópia local → decidir → gravar". O
+// download compara a cópia local com a da cloud e grava a da cloud se for mais
+// nova; o registo rápido (storage/gravarRegisto.ts) lê a folha, muda uma linha
+// e grava. Os dois ao mesmo tempo — abrir a app pelo lembrete e tocar logo em
+// "Saída agora", com a sincronização do arranque ainda a correr — podiam
+// cruzar-se: o download lia a cópia de ANTES do toque e gravava a da cloud por
+// cima da hora acabada de marcar. Em fila, quem chega depois já lê o que o
+// outro gravou e a regra dos carimbos decide certo.
+// (Não se chama uma secção exclusiva de dentro de outra: ficava à espera de si
+// própria. O pedido à rede faz-se sempre FORA.)
+let filaFolhas: Promise<unknown> = Promise.resolve();
+export function emExclusivo<T>(fn: () => Promise<T>): Promise<T> {
+  const vez = filaFolhas.then(fn);
+  filaFolhas = vez.catch(() => {});
+  return vez;
+}
+
+// Quando a cópia local de cada folha foi confrontada com a da cloud pela
+// última vez (ms; só nesta sessão da app). Serve ao registo rápido para não
+// repetir o pedido a cada toque (ver pullProjectFromCloud).
+const confrontadaEm = new Map<string, number>();
+
+export type LinhaDaCloud = { data?: any; updated_at?: any };
+
+/**
+ * UMA linha da tabela `projects` da cloud aplicada à cópia local — a regra do
+ * download, num sítio só (o download completo e o pedido de uma folha só):
+ *   • a cópia local com carimbo igual ou mais novo fica ("local");
+ *   • uma lápide mais nova apaga a folha local, ativa ou arquivada ("apagada");
+ *   • senão grava-se a da cloud com o carimbo DELA, e o estado arquivado
+ *     segue o que a cloud diz ("aplicada").
+ */
+export async function aplicarLinhaDaCloud(row: LinhaDaCloud): Promise<"invalida" | "local" | "apagada" | "aplicada"> {
+  const remote: any = row?.data;
+  if (!remote?.id) return "invalida";
+  const remoteTs = Math.max(ts(remote.updatedAt), ts(row.updated_at));
+
+  const resultado = await emExclusivo(async () => {
+    const local = await getProject(remote.id);
+    if (local && ts(local.updatedAt) >= remoteTs) return "local" as const; // local ganha
+
+    if (remote.deleted) {
+      // lápide: apaga localmente, esteja onde estiver
+      await deleteProject(remote.id).catch(() => {});
+      await deleteArchivedProject(remote.id).catch(() => {});
+      return "apagada" as const;
+    }
+
+    const { archived, deleted, ...state } = remote;
+    const isArchivedLocal = (await listArchivedProjects()).some((i) => i.id === state.id);
+
+    if (isArchivedLocal && !archived) {
+      // remoto diz "ativo": tira a cópia arquivada antes de gravar
+      await deleteArchivedProject(state.id).catch(() => {});
+    }
+    await saveProject(state as ProjectState, { keepTimestamp: true });
+    if (archived && !isArchivedLocal) {
+      await archiveProject(state.id).catch(() => {});
+    }
+    return "aplicada" as const;
+  });
+  confrontadaEm.set(String(remote.id), Date.now());
+  return resultado;
+}
+
 async function downloadProjects(userId: string): Promise<void> {
   const { data, error } = await supabase
     .from("projects")
@@ -162,34 +227,78 @@ async function downloadProjects(userId: string): Promise<void> {
 
   for (const row of data) {
     try {
-      const remote: any = row.data;
-      if (!remote?.id) continue;
-      const remoteTs = Math.max(ts(remote.updatedAt), ts((row as any).updated_at));
-
-      const local = await getProject(remote.id);
-      if (local && ts(local.updatedAt) >= remoteTs) continue; // local ganha
-
-      if (remote.deleted) {
-        // lápide: apaga localmente, esteja onde estiver
-        await deleteProject(remote.id).catch(() => {});
-        await deleteArchivedProject(remote.id).catch(() => {});
-        continue;
-      }
-
-      const { archived, deleted, ...state } = remote;
-      const isArchivedLocal = (await listArchivedProjects()).some((i) => i.id === state.id);
-
-      if (isArchivedLocal && !archived) {
-        // remoto diz "ativo": tira a cópia arquivada antes de gravar
-        await deleteArchivedProject(state.id).catch(() => {});
-      }
-      await saveProject(state as ProjectState, { keepTimestamp: true });
-      if (archived && !isArchivedLocal) {
-        await archiveProject(state.id).catch(() => {});
-      }
+      await aplicarLinhaDaCloud(row as LinhaDaCloud);
     } catch {
       // skip invalid rows
     }
+  }
+}
+
+/**
+ * Traz da cloud UMA folha, antes de o registo rápido lhe escrever: se outro
+ * aparelho a mudou entretanto, a cópia dele fica no armazenamento primeiro e a
+ * hora marcada vai por cima DELA, não da cópia velha deste aparelho (o envio
+ * leva a folha inteira; a cloud fica com a última que chega).
+ *
+ *   "recente" — confrontada há menos de `seMaisVelhaQueMs`: nem se pergunta;
+ *   "ok"      — perguntou-se e a cópia local ficou em dia;
+ *   "falhou"  — sem rede, erro ou passou o prazo. Quem chama segue com a
+ *               cópia local: marcar a hora nunca fica à espera da rede.
+ *
+ * O prazo corta só a ESPERA pela resposta. Uma resposta que chegue depois dele
+ * não é aplicada (gravaria por cima do que entretanto se escreveu); uma que
+ * chegue a tempo é aplicada até ao fim, sem prazo (é armazenamento local).
+ * (Sem rede e com o token expirado, o cliente Supabase tenta renová-lo durante
+ * ~25 s antes de fazer o pedido — por isso não chega um abort do fetch.)
+ *
+ * Sem rede o pedido tem de falhar LOGO, não ao fim do prazo: o postgrest-js
+ * repete sozinho os GET que falham (1 s, 2 s, 4 s de intervalo), e com isso um
+ * toque em "Entrada agora" sem rede ficava sempre os 3 s do prazo à espera de
+ * nada. Este pedido — e só este — vai com `.retry(false)`: falhou, segue-se
+ * com a cópia local. O prazo fica para as redes lentas.
+ */
+export async function pullProjectFromCloud(
+  userId: string,
+  projectId: string,
+  opts?: { timeoutMs?: number; seMaisVelhaQueMs?: number }
+): Promise<"recente" | "ok" | "falhou"> {
+  const idade = Date.now() - (confrontadaEm.get(projectId) ?? 0);
+  if (opts?.seMaisVelhaQueMs != null && idade < opts.seMaisVelhaQueMs) return "recente";
+
+  const PRAZO = Symbol("prazo");
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const prazo = new Promise<typeof PRAZO>((r) => { relogio = setTimeout(() => r(PRAZO), opts?.timeoutMs ?? 3000); });
+  const pedido = (async () => {
+    try {
+      return await supabase
+        .from("projects")
+        .select("data, updated_at")
+        .eq("user_id", userId)
+        .eq("id", projectId)
+        .limit(1)
+        .retry(false);
+    } catch (e) {
+      return { data: null, error: e };
+    }
+  })();
+
+  const resposta = await Promise.race([pedido, prazo]);
+  if (relogio) clearTimeout(relogio);
+  if (resposta === PRAZO) return "falhou";
+
+  const { data, error } = resposta as { data: LinhaDaCloud[] | null; error: any };
+  if (error) {
+    console.error("[sync] pullProjectFromCloud:", error?.message ?? error);
+    return "falhou";
+  }
+  try {
+    const row = data?.[0];
+    if (row) await aplicarLinhaDaCloud(row);
+    // Ainda não está na cloud (nunca foi enviada): não há lá nada mais novo
+    else confrontadaEm.set(projectId, Date.now());
+    return "ok";
+  } catch {
+    return "falhou";
   }
 }
 
@@ -227,7 +336,12 @@ async function downloadProfiles(userId: string): Promise<void> {
 
 /* ---------- Sync per-item (after save) ---------- */
 
-export async function syncProjectToCloud(userId: string, project: ProjectState): Promise<void> {
+// Devolve se a folha chegou MESMO à cloud (true) ou não (false: sem rede, erro
+// do servidor, sessão morta). Quem não quer saber continua a não esperar por
+// nada — nunca lança; o registo rápido usa a resposta para dizer a verdade:
+// "Guardado" ou "Guardado neste aparelho. Envia quando houver rede."
+export async function syncProjectToCloud(userId: string, project: ProjectState): Promise<boolean> {
+  let chegou = false;
   await guard("syncProjectToCloud", async () => {
     // O estado arquivado segue junto — na cloud é um campo do data
     const archivedIds = new Set((await listArchivedProjects()).map((i) => i.id));
@@ -241,7 +355,9 @@ export async function syncProjectToCloud(userId: string, project: ProjectState):
       {}
     );
     if (error) await syncErr("syncProjectToCloud", error);
+    else chegou = true;
   });
+  return chegou;
 }
 
 export async function syncProfileToCloud(userId: string, profile: Profile): Promise<void> {

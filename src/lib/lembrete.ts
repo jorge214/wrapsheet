@@ -23,7 +23,8 @@
 // isso "há horas no dia de hoje" não queria dizer que alguém as preencheu —
 // e ler as folhas todas a cada tecla ou a cada regresso da app também não.
 // O que fica de fora: preencher noutro aparelho (a web) não cala o lembrete
-// do telemóvel. Um lembrete a mais é barato; tocar nele abre a lista.
+// do telemóvel. Um lembrete a mais é barato; tocar nele abre o registo rápido
+// (/hoje) no dia de trabalho a que o lembrete diz respeito.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Sentry from "@sentry/react-native";
 import * as Notifications from "expo-notifications";
@@ -31,9 +32,11 @@ import { Linking, Platform } from "react-native";
 import i18n from "../i18n/i18n";
 import {
   arrumarPreenchidos,
+  dadosDoLembrete,
   diasQueContam,
   diferencas,
   DIAS_AGENDADOS,
+  etiquetaDoLembrete,
   HORA_POR_OMISSAO,
   horaOuOmissao,
   lembretesAgendar,
@@ -66,8 +69,6 @@ const KEY = "lembrete:v1";
 const KEY_PREENCHIDOS = "lembrete:preenchidos:v1";
 const KEY_SUGESTAO = "lembrete:sugestao:v1";
 const CANAL = "lembretes";
-/** Para onde vai quem toca na notificação (a lista de folhas). */
-export const ROTA_DO_LEMBRETE = "/projects" as const;
 
 export type PrefLembrete = { ativo: boolean; hora: string };
 /** "sim" = pode notificar; "por_pedir" = ainda se pode pedir; "bloqueada" = só nas definições do sistema */
@@ -218,7 +219,13 @@ async function reagendarAgora(): Promise<void> {
   // permissão voltar (o regresso ao primeiro plano reagenda).
   if (pref.ativo && !pausadoSemSessao && hora && (await estadoPermissao()) === "sim") {
     const agora = new Date();
-    desejados = lembretesAgendar(agora, hora, await lerPreenchidos(agora), DIAS_AGENDADOS, i18n.language || "");
+    desejados = lembretesAgendar(
+      agora,
+      hora,
+      await lerPreenchidos(agora),
+      DIAS_AGENDADOS,
+      etiquetaDoLembrete(hora, i18n.language || "")
+    );
   }
   const { cancelar, agendar } = diferencas(
     agendados.map((n) => n.identifier),
@@ -234,7 +241,9 @@ async function reagendarAgora(): Promise<void> {
   for (const a of agendar) {
     await Notifications.scheduleNotificationAsync({
       identifier: a.id,
-      content: { title, body, sound: true, data: { lembrete: true, dia: a.dia } },
+      // `dia` é o dia em que dispara; de madrugada vai também `refere`, o dia
+      // de trabalho (a véspera) — é esse que o toque abre (diaDoToque)
+      content: { title, body, sound: true, data: dadosDoLembrete(a) },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: a.quando, channelId: CANAL },
     }).catch(reportar);
   }
@@ -271,7 +280,8 @@ export async function proximoLembrete(): Promise<Date | null> {
 
 /**
  * "Experimentar agora": uma notificação daqui a 5 segundos, com o mesmo texto
- * e o mesmo toque (abre a lista). Prova a permissão e a entrega sem esperar
+ * e o mesmo toque (abre o registo rápido — sem dia no conteúdo, abre no dia
+ * por omissão). Prova a permissão e a entrega sem esperar
  * pela hora. Identificador próprio (`lembrete-teste:`), fora do prefixo do
  * lembrete: o reagendar nunca lhe toca.
  */
@@ -301,6 +311,16 @@ export async function enviarTeste(): Promise<Permissao> {
 
 const notados = new Set<string>();
 
+// A lista dos dias preenchidos muda uma de cada vez: "ler → juntar o dia →
+// gravar" (notar) e "ler → tirar o dia → gravar" (desnotar, o "Anular" do
+// registo rápido, segundos depois) cruzados deixavam ficar o que o outro tirou.
+let filaPreenchidos: Promise<unknown> = Promise.resolve();
+function naFilaDosPreenchidos(fn: () => Promise<void>): Promise<void> {
+  const vez = filaPreenchidos.then(fn);
+  filaPreenchidos = vez.catch(() => {});
+  return vez;
+}
+
 /**
  * Uma linha de dia foi editada (ou acrescentada) numa folha. Se a data dela
  * for HOJE (ou ONTEM, para o lembrete de madrugada — ver diasQueContam e
@@ -313,14 +333,39 @@ export function notarDiaEditado(data: unknown): void {
   const agora = new Date();
   if (!diasQueContam(agora).includes(data) || notados.has(data)) return;
   notados.add(data);
-  (async () => {
+  naFilaDosPreenchidos(async () => {
     const lista = await lerPreenchidos(agora);
     if (!lista.includes(data)) {
       await AsyncStorage.setItem(KEY_PREENCHIDOS, JSON.stringify(arrumarPreenchidos([...lista, data], agora)));
     }
     if ((await lerLembrete()).ativo) reagendarEmBreve(2000);
-  })().catch(() => {
+  }).catch(() => {
     notados.delete(data); // tenta outra vez na próxima tecla
+  });
+}
+
+/**
+ * O contrário de notarDiaEditado: o dia `data` deixou de estar preenchido — o
+ * "Anular" do registo rápido desfez a escrita que o tinha completado
+ * (storage/gravarRegisto.ts decide quando). Sai da lista dos preenchidos e o
+ * lembrete desse dia volta a ser agendado (se ainda não passou da hora). Quem
+ * marcou a Saída por engano e anulou continua a ser lembrado à noite.
+ *
+ * Um dia que não estava na lista fica como estava (não se grava nem se
+ * reagenda nada). A lista não diz quem deu o dia por preenchido: tirar um dia
+ * que também foi preenchido de outra maneira dá um lembrete a mais, nunca um a
+ * menos.
+ */
+export function desnotarDiaEditado(data: unknown): void {
+  if (typeof data !== "string") return;
+  notados.delete(data); // uma edição seguinte volta a contar
+  naFilaDosPreenchidos(async () => {
+    const lista = await lerPreenchidos(new Date());
+    if (!lista.includes(data)) return;
+    await AsyncStorage.setItem(KEY_PREENCHIDOS, JSON.stringify(lista.filter((d) => d !== data)));
+    if ((await lerLembrete()).ativo) reagendarEmBreve(2000);
+  }).catch(() => {
+    // fica como estava: no pior caso, o lembrete desse dia não volta
   });
 }
 
@@ -352,17 +397,20 @@ export function eToqueNoLembrete(r: Notifications.NotificationResponse | null | 
 
 /**
  * Ouve os toques nos lembretes (também o que abriu a app a frio) e chama
- * `abrir` uma vez por notificação. Devolve a função que deixa de ouvir.
+ * `abrir` uma vez por notificação, com o conteúdo dela (`content.data`): é de
+ * lá que sai o dia a abrir (diaDoToque em lembreteDatas.ts). Vai como
+ * `unknown` porque atravessou o sistema operativo — quem recebe valida.
+ * Devolve a função que deixa de ouvir.
  */
-export function ouvirToques(abrir: () => void): () => void {
+export function ouvirToques(abrir: (dados: unknown) => void): () => void {
   const vistos = new Set<string>();
   const trata = (r: Notifications.NotificationResponse | null | undefined) => {
     if (!eToqueNoLembrete(r)) return;
     const id = r!.notification.request.identifier;
     if (vistos.has(id)) return; // o arranque a frio pode chegar pelos dois caminhos
     vistos.add(id);
-    abrir();
-    // Senão um recarregar da app voltava a abrir a lista
+    abrir(r!.notification.request.content.data);
+    // Senão um recarregar da app voltava a abrir o registo rápido
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
   };
   Notifications.getLastNotificationResponseAsync().then(trata).catch(() => {});

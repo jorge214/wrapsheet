@@ -30,7 +30,6 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { CURRENCY, minutesToHM, ratesFor } from "../../src/calc/engine";
 import { Dia } from "../../src/calc/types";
-import { isFeriadoPT } from "../../src/calc/feriadosPT";
 import { calcProject, isCinema } from "../../src/calc/project";
 import { getPreset } from "../../src/constants/countryPresets";
 import { buildPdfHtml, buildEditableSheetHtml, buildEditableDayRowsHtml, fmtMoney, getStrings, weekdayShort } from "../../src/export/buildPdfHtml";
@@ -54,8 +53,11 @@ import { registarExportacaoPdf } from "../../src/lib/eventos";
 import { guardarDadosOuAdiar, lerDadosPendentes } from "../../src/storage/primeiraEntrada";
 import { confirmacaoDeDados, lerMarcasRapido, marcarDadosConfirmados, marcarPasso } from "../../src/storage/primeirosPassos";
 import { editarCampoDia } from "../../src/storage/diaEdicao";
+import { novoDia } from "../../src/storage/novoDia";
+import { semRegisto } from "../../src/storage/registoMarca";
 import { notarDiaEditado } from "../../src/lib/lembrete";
 import { eCampoDeHoras } from "../../src/lib/lembreteDatas";
+import { avisoTurnoAbertoNoPdf } from "../../src/ui/hojeTexto";
 import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
 import {
@@ -345,8 +347,21 @@ export default function ProjectEditor() {
     });
   }, [loadProject]);
 
-  // Reload from storage when returning from the table editor page
-  useFocusEffect(useCallback(() => { loadProject(); }, [loadProject]));
+  // Reload from storage when returning from the table editor page — e também
+  // do registo rápido (/hoje), que grava nesta mesma folha: ao voltar, o ecrã
+  // mostra as horas marcadas lá.
+  // Ao PERDER o foco vai já o envio que estava à espera dos 800 ms: se ficasse
+  // para depois, chegava à cloud a seguir a uma gravação do registo rápido e
+  // punha lá a cópia de antes dela (a cloud fica com o último que chega).
+  const focadoRef = useRef(true);
+  useFocusEffect(useCallback(() => {
+    focadoRef.current = true;
+    loadProject();
+    return () => {
+      focadoRef.current = false;
+      flushUpload();
+    };
+  }, [loadProject]));
 
   // Ajusta o zoom para caber a tabela toda em ecrã inteiro — em qualquer
   // orientação (ao rodar para horizontal, o telemóvel fica >= 768px e passava
@@ -470,6 +485,10 @@ export default function ProjectEditor() {
   }
   function agendaUpload(p: ProjectState) {
     uploadPending.current = p;
+    // Sem foco (o ecrã ficou por baixo de outro — p.ex. o registo rápido — e
+    // uma gravação ainda vinha a caminho): não há mais teclas por que esperar,
+    // vai já. Ver o useFocusEffect lá em cima.
+    if (!focadoRef.current) { flushUpload(); return; }
     if (uploadTimer.current) clearTimeout(uploadTimer.current);
     uploadTimer.current = setTimeout(flushUpload, 800);
   }
@@ -1006,18 +1025,15 @@ export default function ProjectEditor() {
         last?.data && dayjs(last.data).isValid()
           ? dayjs(last.data).add(1, "day").format("YYYY-MM-DD")
           : dayjs().format("YYYY-MM-DD");
-      const novo: Dia = {
+      // Os valores do dia novo (08:00–18:00, cinema 08:00–19:00, ajudas a 0 —
+      // só entram quando negociadas —, horas extra sem override e, no cinema
+      // da região PT, o feriado obrigatório marcado a dobrar) vivem num sítio
+      // só: storage/novoDia.ts, partilhado com a folha nova e o registo rápido.
+      const novo: Dia = novoDia(nextDate, {
         descricao: t("day_description_default", { defaultValue: "Filmagem" }),
-        data: nextDate, continuo: false, inicio: "08:00", refeicaoTrabalho: "00:00",
-        jantarTrabalho: "00:00", fim: isCinema(p) ? "19:00" : "18:00", meioDia: false,
-        tempoTransporteMin: 0, diaSemTrabalho: false,
-        // Ajudas a 0 (só entram quando negociadas); horas extra SEM override —
-        // calculam automaticamente pelas condições do perfil (o utilizador
-        // pode depois forçar 0 ou outro valor na própria folha).
-        ajRefeicao: 0, ajViatura: 0, ajTelefone: 0, ajMaterial: 0, ajPerDiem: 0,
-      } as Dia;
-      // Cinema (região PT): feriado obrigatório nasce marcado a dobrar
-      if (isCinema(p) && regionCode === "pt" && isFeriadoPT(nextDate)) (novo as any).feriado = true;
+        cinema: isCinema(p),
+        regiaoPT: regionCode === "pt",
+      });
       const next = semExemplo({ ...p, dias: [...p.dias, novo] });
       persist(next);
       pushRows(next);
@@ -1051,7 +1067,9 @@ export default function ProjectEditor() {
       const i = Number(d.i);
       const src = p.dias[i];
       if (!src) return;
-      const clone: Dia = { ...src, pago: false } as Dia;
+      // A cópia não leva a marca do registo rápido: as horas dela são as de
+      // outro dia, ninguém as registou ali (ver storage/registoMarca.ts)
+      const clone: Dia = { ...semRegisto(src), pago: false } as Dia;
       const dias = [...p.dias.slice(0, i + 1), clone, ...p.dias.slice(i + 1)];
       const next = semExemplo({ ...p, dias });
       persist(next);
@@ -1248,7 +1266,13 @@ export default function ProjectEditor() {
       if (inicioMin === null)
         erros.push(`${labelDia}: hora de início inválida (${d.inicio})`);
       if (fimMin === null)
-        erros.push(`${labelDia}: hora de fim inválida (${d.fim})`);
+        // Entrada marcada e Saída por marcar (registo rápido): diz-se qual é o
+        // dia e o que fazer, em vez de "hora de fim inválida ()". O dia
+        // continua a travar a exportação, como antes.
+        erros.push(
+          avisoTurnoAbertoNoPdf(d, idx + 1, (k, o) => String(t(k, o as any))) ??
+            `${labelDia}: hora de fim inválida (${d.fim})`
+        );
       if (refMin === null)
         erros.push(`${labelDia}: refeição inválida (${d.refeicaoTrabalho})`);
       if (jantarMin === null)
@@ -1366,7 +1390,7 @@ export default function ProjectEditor() {
     const p = projectRef.current!;
     const src = p.dias[i];
     const copy: Dia = {
-      ...src,
+      ...semRegisto(src), // a cópia não leva a marca do registo rápido
       data: dayjs(src.data).add(1, "day").format("YYYY-MM-DD"),
     };
     const dias = [...p.dias.slice(0, i + 1), copy, ...p.dias.slice(i + 1)];
