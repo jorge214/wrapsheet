@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A regra do download de UMA folha (aplicarLinhaDaCloud), que o download
 // completo e o pedido de uma folha só (pullProjectFromCloud) partilham desde
@@ -93,6 +93,20 @@ const linha = (data: any, updated_at: string = data.updatedAt) => ({ id: data.id
 const local = async (f: any) => { await saveProject(f, { keepTimestamp: true }); };
 const tituloLocal = async (id: string) => (await getProject(id))?.projeto.titulo;
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Com os temporizadores a fingir (vi.useFakeTimers) e o relógio PARADO: a
+ * promessa responde sem precisar de temporizador nenhum? Deixa correr tudo o
+ * que não depende do relógio (armazenamento, a cloud a fingir) e diz se, e com
+ * quê, respondeu. É assim que se prova "não ficou à espera" sem medir tempo
+ * verdadeiro — as medições (Date.now() < 500 ms) falhavam ao acaso com a
+ * máquina carregada e bloqueavam o verify.
+ */
+async function semRelogio<T>(p: Promise<T>): Promise<{ respondeu: boolean; valor?: T }> {
+  const r: { respondeu: boolean; valor?: T } = { respondeu: false };
+  p.then((v) => { r.respondeu = true; r.valor = v; });
+  for (let i = 0; i < 200 && !r.respondeu; i++) await vi.advanceTimersByTimeAsync(0);
+  return r;
+}
 
 const T1 = "2026-11-25T08:00:00.000Z";
 const T2 = "2026-11-25T09:00:00.000Z";
@@ -112,6 +126,7 @@ beforeEach(() => {
   nuvem.comRepeticao.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+afterEach(() => { vi.useRealTimers(); });
 
 describe("uma linha da cloud aplicada à cópia local", () => {
   it("a da cloud é mais nova: fica a da cloud, com o carimbo DELA", async () => {
@@ -271,14 +286,98 @@ describe("pedir UMA folha à cloud", () => {
     nuvem.projects = [linha(folha("p-lento", T2, { notas: "chegou tarde" }))];
     let soltar: () => void = () => {};
     nuvem.espera = new Promise<void>((r) => { soltar = r; });
-    const t0 = Date.now();
+    // (a resposta só é solta mais abaixo: se isto responde, foi o prazo que cortou a espera)
     expect(await pullProjectFromCloud("conta-1", "p-lento", { timeoutMs: 20 })).toBe("falhou");
-    expect(Date.now() - t0).toBeLessThan(1000);
     // entretanto escreveu-se na folha; a resposta atrasada chega agora
     await saveProject({ ...(await getProject("p-lento"))!, notas: "marcado aqui" });
     soltar();
     await espera(20);
     expect((await getProject("p-lento"))!.notas).toBe("marcado aqui");
+  });
+});
+
+// Com a rede má, cada toque do registo rápido esperava o prazo inteiro antes de
+// gravar no aparelho. Quem ESCREVE pede para não insistir num pedido que
+// acabou de falhar (seNaoFalhouHaMenosDeMs); o ecrã, ao abrir, tenta sempre.
+describe("um pedido da folha que falhou fica lembrado", () => {
+  const daEscrita = { timeoutMs: 1200, seMaisVelhaQueMs: 30_000, seNaoFalhouHaMenosDeMs: 30_000 };
+  const doEcra = { timeoutMs: 3000, seMaisVelhaQueMs: 30_000 };
+
+  it("o toque seguinte não volta a pedir; o ecrã volta — e, correndo bem, a falha esquece-se", async () => {
+    await local(folha("p-falha", T1));
+    nuvem.projects = [linha(folha("p-falha", T2, { notas: "nova" }))];
+    nuvem.lanca = true; // sem rede
+    expect(await pullProjectFromCloud("conta-1", "p-falha", daEscrita)).toBe("falhou");
+    expect(nuvem.pedidos).toHaveLength(1);
+
+    // o toque seguinte: nem pergunta (mesmo que a rede tenha voltado entretanto)
+    nuvem.lanca = false;
+    expect(await pullProjectFromCloud("conta-1", "p-falha", daEscrita)).toBe("falhou");
+    expect(await pullProjectFromCloud("conta-1", "p-falha", daEscrita)).toBe("falhou");
+    expect(nuvem.pedidos).toHaveLength(1);
+    expect((await getProject("p-falha"))!.notas).toBe("");
+    // outra folha não tem nada a ver com isso
+    await local(folha("p-outra", T1));
+    expect(await pullProjectFromCloud("conta-1", "p-outra", daEscrita)).toBe("ok");
+    expect(nuvem.pedidos).toHaveLength(2);
+
+    // o ecrã (ao abrir, ao voltar, ao mudar de folha) pede na mesma
+    expect(await pullProjectFromCloud("conta-1", "p-falha", doEcra)).toBe("ok");
+    expect(nuvem.pedidos).toHaveLength(3);
+    expect((await getProject("p-falha"))!.notas).toBe("nova");
+    // correu bem: a folha está confrontada e a falha esquecida
+    expect(await pullProjectFromCloud("conta-1", "p-falha", daEscrita)).toBe("recente");
+    expect(await pullProjectFromCloud("conta-1", "p-falha", { seNaoFalhouHaMenosDeMs: 30_000 })).toBe("ok");
+    expect(nuvem.pedidos).toHaveLength(4);
+  });
+
+  it("um erro do servidor e um pedido que passou do prazo também ficam lembrados", async () => {
+    await local(folha("p-erro", T1));
+    nuvem.erro = { message: "JWT expired" };
+    expect(await pullProjectFromCloud("conta-1", "p-erro", daEscrita)).toBe("falhou");
+    nuvem.erro = null;
+    expect(await pullProjectFromCloud("conta-1", "p-erro", daEscrita)).toBe("falhou");
+    expect(nuvem.pedidos).toHaveLength(1);
+
+    await local(folha("p-prazo", T1));
+    let soltar: () => void = () => {};
+    nuvem.espera = new Promise<void>((r) => { soltar = r; });
+    expect(await pullProjectFromCloud("conta-1", "p-prazo", { ...daEscrita, timeoutMs: 10 })).toBe("falhou");
+    nuvem.espera = null;
+    expect(await pullProjectFromCloud("conta-1", "p-prazo", { ...daEscrita, timeoutMs: 10 })).toBe("falhou");
+    expect(nuvem.pedidos).toHaveLength(2); // um por folha
+    soltar();
+  });
+
+  it("passados os 30 s, a escrita volta a pedir", async () => {
+    await local(folha("p-pausa", T1));
+    nuvem.projects = [linha(folha("p-pausa", T2, { notas: "nova" }))];
+    // só o relógio (Date) a fingir: os temporizadores continuam verdadeiros
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T08:00:00.000Z"));
+    nuvem.lanca = true;
+    expect(await pullProjectFromCloud("conta-1", "p-pausa", daEscrita)).toBe("falhou");
+    nuvem.lanca = false;
+    vi.setSystemTime(new Date("2026-11-25T08:00:29.999Z"));
+    expect(await pullProjectFromCloud("conta-1", "p-pausa", daEscrita)).toBe("falhou");
+    expect(nuvem.pedidos).toHaveLength(1);
+    vi.setSystemTime(new Date("2026-11-25T08:00:30.000Z"));
+    expect(await pullProjectFromCloud("conta-1", "p-pausa", daEscrita)).toBe("ok");
+    expect(nuvem.pedidos).toHaveLength(2);
+    expect((await getProject("p-pausa"))!.notas).toBe("nova");
+  });
+
+  it("a sincronização completa que confronta a folha também apaga a falha", async () => {
+    await local(folha("p-sinc", T1));
+    nuvem.projects = [linha(folha("p-sinc", T1))];
+    nuvem.lanca = true;
+    expect(await pullProjectFromCloud("conta-1", "p-sinc", daEscrita)).toBe("falhou");
+    nuvem.lanca = false;
+    await fullSync("conta-1");
+    nuvem.pedidos.length = 0;
+    // (sem limite de idade, para se ver a memória da falha e não o "recente")
+    expect(await pullProjectFromCloud("conta-1", "p-sinc", { seNaoFalhouHaMenosDeMs: 30_000 })).toBe("ok");
+    expect(nuvem.pedidos).toHaveLength(1);
   });
 });
 
@@ -319,10 +418,15 @@ describe("sem rede, pedir UMA folha falha LOGO (não ao fim das novas tentativas
     await local(folha("p-off", T1));
     nuvem.projects = [linha(folha("p-off", T2, { notas: "nova" }))];
     nuvem.lanca = true; // sem rede
-    const t0 = Date.now();
-    // o prazo é o de sempre (3 s): se o pedido ficasse nas novas tentativas (7 s), só saía daqui ao fim dele
-    expect(await pullProjectFromCloud("conta-1", "p-off", { timeoutMs: 3000, seMaisVelhaQueMs: 30_000 })).toBe("falhou");
-    expect(Date.now() - t0).toBeLessThan(500);
+    // Com o relógio PARADO (temporizadores a fingir, que só andam quando o
+    // teste manda): se o pedido ficasse nas novas tentativas (7 s) ou à espera
+    // do prazo (3 s), não respondia nunca. Responde sem o relógio andar um
+    // milissegundo — e sem medir tempo verdadeiro, que com a máquina carregada
+    // falhava ao acaso.
+    vi.useFakeTimers();
+    const r = await semRelogio(pullProjectFromCloud("conta-1", "p-off", { timeoutMs: 3000, seMaisVelhaQueMs: 30_000 }));
+    vi.useRealTimers();
+    expect(r).toEqual({ respondeu: true, valor: "falhou" });
     expect(nuvem.comRepeticao).toEqual([false]);
     // a cópia local fica como estava, e a vez seguinte volta a perguntar
     expect((await getProject("p-off"))!.notas).toBe("");
@@ -334,10 +438,21 @@ describe("sem rede, pedir UMA folha falha LOGO (não ao fim das novas tentativas
   it("rede LENTA continua a ter o prazo: a resposta que demora mais do que ele é 'falhou'", async () => {
     await local(folha("p-lenta", T1));
     nuvem.projects = [linha(folha("p-lenta", T2))];
-    nuvem.espera = new Promise<void>((r) => setTimeout(r, 120));
-    const t0 = Date.now();
-    expect(await pullProjectFromCloud("conta-1", "p-lenta", { timeoutMs: 30 })).toBe("falhou");
-    expect(Date.now() - t0).toBeLessThan(110);
+    // a resposta só chega quando o teste a soltar (depois do prazo)
+    let soltar: () => void = () => {};
+    nuvem.espera = new Promise<void>((r) => { soltar = r; });
+    vi.useFakeTimers();
+    let resposta: string | null = null;
+    const pedido = pullProjectFromCloud("conta-1", "p-lenta", { timeoutMs: 30 }).then((x) => { resposta = x; });
+    // dentro do prazo espera pela resposta…
+    await vi.advanceTimersByTimeAsync(29);
+    expect(resposta).toBeNull();
+    // …e ao fim dele deixa de esperar, com a resposta ainda por chegar
+    await vi.advanceTimersByTimeAsync(1);
+    await pedido;
+    expect(resposta).toBe("falhou");
+    vi.useRealTimers();
+    soltar();
     await nuvem.espera;
   });
 
@@ -361,9 +476,12 @@ describe("sem rede, pedir UMA folha falha LOGO (não ao fim das novas tentativas
     const cliente = new PostgrestClient("http://localhost/rest/v1", { fetch: semRede as any });
     const pedir = () => cliente.from("projects").select("data, updated_at").eq("user_id", "u").eq("id", "p").limit(1);
 
-    const t0 = Date.now();
-    const r = await pedir().retry(false);
-    expect(Date.now() - t0).toBeLessThan(500);
+    // com o relógio parado: responde sem esperar por intervalo nenhum
+    vi.useFakeTimers();
+    const logo = await semRelogio(Promise.resolve(pedir().retry(false)));
+    vi.useRealTimers();
+    expect(logo.respondeu).toBe(true);
+    const r = logo.valor!;
     expect(chamadas).toBe(1);
     expect(r.data).toBeNull();
     expect(r.error).toBeTruthy();

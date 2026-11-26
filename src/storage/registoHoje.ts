@@ -25,7 +25,7 @@
 //    fim < início como "dia seguinte" (+24 h) — a duração aqui faz a mesma conta.
 import { dayGapMinutes, diaComHoras, hmToMinutes, turnoAberto } from "../calc/engine";
 import { isCinema } from "../calc/project";
-import { chaveDia } from "../lib/lembreteDatas";
+import { chaveDia, MADRUGADA_ATE_H } from "../lib/lembreteDatas";
 import { editarCampoDia } from "./diaEdicao";
 import { eExemplo, semExemplo } from "./exemploMarca";
 import { horasPorOmissao, novoDia } from "./novoDia";
@@ -130,9 +130,23 @@ export function normalizarHora(texto: unknown): string | null {
  * aparecem a partir do 3.º dígito e nunca se mostra uma hora impossível
  * ("83" → "8:3"). `apagando` deixa descer ("13:" → "13"). Ao sair do campo
  * usa-se normalizarHora.
+ *
+ * Um separador ESCRITO pela pessoa (teclado físico: "1:30", "1h30") fica onde
+ * ela o pôs: a hora é o que está antes dele, os minutos (até 2 dígitos) o que
+ * está depois. Lido só pelos dígitos, "1:3" passava a "13:" e "1:30" acabava
+ * em 13:00 — "2:15" em 21:50, "0:45" em 04:50. É a mesma regra do
+ * normalizarHora, que é quem lê o campo no fim. Os dois pontos que a própria
+ * máscara pôs dão o mesmo resultado pelos dois caminhos ("08:4", "8:30").
  */
 export function mascararHora(texto: unknown, apagando = false): string {
-  const d = String(texto ?? "").replace(/\D/g, "").slice(0, 4);
+  const cru = String(texto ?? "");
+  const sep = /^\s*(\d{1,2})\s*[:hH.,](.*)$/.exec(cru);
+  if (sep && parseInt(sep[1], 10) <= 23) {
+    const min = sep[2].replace(/\D/g, "").slice(0, 2);
+    // a apagar, sem minutos, o separador também sai ("1:" → "1")
+    return !min && apagando ? sep[1] : sep[1] + ":" + min;
+  }
+  const d = cru.replace(/\D/g, "").slice(0, 4);
   if (d.length <= 1) return d;
   const nHora = parseInt(d.slice(0, 2), 10) <= 23 ? 2 : 1;
   const h = d.slice(0, nHora);
@@ -433,14 +447,25 @@ export function localizarLinha(dias: readonly Dia[], ref: RefLinha): Localizacao
 
 /**
  * Mete um dia novo na lista PELA ORDEM DAS DATAS: logo a seguir à última linha
- * com data igual ou anterior (no início, se todas forem posteriores). O motor
- * calcula o descanso de cada linha com a que vem A SEGUIR na lista; um dia
- * acrescentado ao fim, fora da ordem, ficava sem par e as horas de recuperação
- * desapareciam da folha sem aviso.
+ * com a MAIOR data igual ou anterior à dele (no início, se todas forem
+ * posteriores). O motor calcula o descanso de cada linha com a que vem A
+ * SEGUIR na lista; um dia acrescentado ao fim, fora da ordem, ficava sem par e
+ * as horas de recuperação desapareciam da folha sem aviso.
+ *
+ * A maior data, e não a última linha que serve: numa lista fora de ordem
+ * (20, 21, 25, 22) o dia 26 fica a seguir ao 25 — é do 25 que ele é o dia
+ * seguinte. A seguir ao 22, o 25 perdia o par e a recuperação dele.
  */
 export function inserirPorData<T extends { data: string }>(dias: readonly T[], novo: T): { dias: T[]; indice: number } {
   let indice = 0;
-  dias.forEach((d, i) => { if (String(d.data ?? "") <= novo.data) indice = i + 1; });
+  let maior = "";
+  dias.forEach((d, i) => {
+    const data = String(d.data ?? "");
+    if (data <= novo.data && data >= maior) {
+      maior = data;
+      indice = i + 1;
+    }
+  });
   return { dias: [...dias.slice(0, indice), novo, ...dias.slice(indice)], indice };
 }
 
@@ -470,8 +495,36 @@ export type Confirmacao =
    * com que a folha nasce ("A Entrada deste dia está como 08:00, a hora com
    * que a folha nasce. Está certa?"). Ver necessidadeDoRegisto.
    */
-  | { tipo: "entrada_por_omissao"; inicio: string };
+  | { tipo: "entrada_por_omissao"; inicio: string }
+  /**
+   * "Saída agora" de MANHÃ (das 06:00 em diante) numa linha de ontem: quase
+   * sempre é a Saída de ontem que ficou por marcar, não um turno que ainda
+   * dura. Diz-se o que ia ficar escrito ("A Entrada foi ontem às 13:00. Marcar
+   * a Saída agora dá 19h00 de turno.") — `inicio` e `data` são os da linha,
+   * `minutos` os do turno que ficava. Duas saídas, como na entrada_por_omissao:
+   * confirmar (grava a hora de agora) ou escrever a hora a que se saiu (o
+   * acerto à mão, que não passa por esta pergunta). Ver necessidadeDoRegisto.
+   */
+  | { tipo: "saida_de_ontem"; data: string; inicio: string; minutos: number }
+  /**
+   * Publicidade: o dia ia ser ACRESCENTADO a uma folha que só tem a linha com
+   * que nasceu (data do dia em que foi criada, 08:00–18:00, ninguém lhe tocou).
+   * Essa linha fica na folha e é paga por inteiro: quem cria a folha na véspera
+   * e marca a Entrada no dia seguinte faturava um dia a mais sem dar por isso.
+   * `data`, `inicio` e `fim` são os dessa linha. Duas respostas, e a gravação
+   * precisa de saber qual (EscolhaNascenca): "usar" esse dia (a linha passa a
+   * ser a do dia que se está a marcar) ou "acrescentar" outro dia (a linha de
+   * nascença fica e conta). Ver linhaDeNascenca e necessidadeDoRegisto.
+   */
+  | { tipo: "linha_de_nascenca"; data: string; inicio: string; fim: string };
 export type TipoConfirmacao = Confirmacao["tipo"];
+
+/** A resposta à pergunta da linha de nascença (Confirmacao "linha_de_nascenca"). */
+export type EscolhaNascenca =
+  /** "Usar esse dia": a linha de nascença muda de data e recebe a escrita — a folha continua com um dia só */
+  | "usar"
+  /** "Acrescentar outro dia": cria-se a linha nova; a de nascença fica como está (e é paga) */
+  | "acrescentar";
 
 export type Impedimento =
   /** Várias linhas com esta data: escolher uma na lista */
@@ -490,6 +543,12 @@ export type Impedimento =
   | "sem_alteracao"
   /** A linha está marcada "dia sem trabalho": o motor ignorava as horas e pagava 0 */
   | "dia_sem_trabalho"
+  /**
+   * Publicidade: o acerto à mão deixava a linha SEM horas nenhumas. Uma linha
+   * sem horas não é um dia tirado: o motor paga-lhe o dia inteiro. Para tirar
+   * o dia, remove-se na folha ("Para tirar este dia, remove-o na folha.").
+   */
+  | "apagar_na_folha"
   /** A folha de exemplo nunca é alvo */
   | "exemplo";
 
@@ -592,9 +651,39 @@ export function classificarRegisto(p: Folha, foco: Foco, acao: AcaoRegisto, agor
 
   // Acerto à mão
   if (acao.inicio === (d.inicio || "") && acao.fim === (d.fim || "")) return impedido("sem_alteracao");
+  // Apagar as DUAS horas de uma linha de publicidade não tira o dia da folha:
+  // o ecrã mostrava-o "por registar", mas o motor pagava o dia inteiro (e podia
+  // cobrar a recuperação no dia anterior). Tirar um dia é na folha. Apagar só
+  // a Saída (reabrir o turno) continua a poder-se; no cinema um dia sem horas
+  // vale 0 e a exportação avisa.
+  if (!cinema && !acao.inicio && !acao.fim) return impedido("apagar_na_folha");
   if (folgaSemHoras) return comConfirmacoes([{ tipo: "folga", data: d.data }], false);
   if (aMao) return comConfirmacoes([{ tipo: "substituir", inicio: d.inicio, fim: d.fim }], false);
+  // Mudar a Entrada MARCADA de um dia que não é hoje (a linha de ontem ainda
+  // em foco, com a Saída por marcar): quem escreve a hora a que entrou hoje
+  // apagava a Entrada de ontem sem dar por isso.
+  if (acao.inicio !== (d.inicio || "") && d.registo?.entradaEm && d.data !== hoje) {
+    return comConfirmacoes([{ tipo: "entrada_ja_marcada", inicio: d.inicio || "", fim: d.fim || "" }], false);
+  }
   return { tipo: "direto", criaLinha: false };
+}
+
+/**
+ * A folha de publicidade só tem a linha com que NASCEU, tal como nasceu, e ela
+ * não é a do dia `data`? Devolve essa linha (sempre a 0), ou null.
+ *
+ * Uma folha de publicidade nasce com UMA linha: a data do dia em que foi
+ * criada e as horas predefinidas (08:00–18:00). Quem a cria a 24/11 e marca a
+ * Entrada a 25/11 em /hoje ganhava uma linha nova para o 25 — e a de 24, em
+ * que ninguém tocou, ficava na folha a ser paga por inteiro (220 € a mais no
+ * PDF). Com DUAS linhas a pergunta já não se faz: a folha já foi mexida.
+ * (No cinema a folha nasce com a semana toda e nunca se criam linhas.)
+ */
+export function linhaDeNascenca(p: Folha, data: string): Dia | null {
+  if (isCinema(p) || (p.dias ?? []).length !== 1) return null;
+  const d = p.dias[0];
+  if (!d || d.diaSemTrabalho || d.data === data || !soOmissao(d, false)) return null;
+  return d;
 }
 
 /**
@@ -623,12 +712,40 @@ export function entradaPorOmissao(d: Pick<Dia, "inicio" | "registo">, cinema: bo
  * Só a Saída: a Entrada substitui o início, e o acerto à mão mostra-o. Uma
  * Saída que já pede outra pergunta (horas escritas à mão, Saída já marcada)
  * fica com essa — a que mostra as horas que lá estão.
+ *
+ * Mais duas perguntas vivem aqui, pela mesma razão (as regras da linha
+ * deixavam gravar e o resultado é dinheiro que ninguém quis):
+ *
+ *  • a SAÍDA DE ONTEM. A Entrada de ontem às 13:00 ficou sem Saída; hoje às
+ *    08:00 o ecrã abre nessa linha e "Saída agora" escrevia 13:00–08:00 — 19 h
+ *    de turno (menos do que TURNO_MAX_H, por isso passava) e as horas extra
+ *    todas. Das 06:00 em diante (MADRUGADA_ATE_H, a hora a que o lembrete
+ *    passa a ser o do próprio dia) numa linha que não é de hoje, pergunta-se
+ *    primeiro, com a conta feita. Antes das 06:00 é a rodagem de noite a
+ *    acabar: um toque, como sempre. Junta-se às outras perguntas da Saída.
+ *  • a LINHA DE NASCENÇA (linhaDeNascenca): a escrita ia criar uma linha numa
+ *    folha que só tem a linha com que nasceu, de outro dia. A resposta tem
+ *    duas saídas e a gravação precisa de saber qual (EscolhaNascenca).
  */
 export function necessidadeDoRegisto(p: Folha, foco: Foco, acao: AcaoRegisto, agora: Date): Necessidade {
   const nec = classificarRegisto(p, foco, acao, agora);
-  if (acao.tipo !== "saida" || nec.tipo !== "direto" || foco.indice == null) return nec;
+  if (nec.tipo !== "direto" && nec.tipo !== "confirmar") return nec;
+  const ja = nec.tipo === "confirmar" ? nec.confirmacoes : [];
+
+  if (nec.criaLinha) {
+    const nasc = linhaDeNascenca(p, foco.data);
+    if (!nasc) return nec;
+    return comConfirmacoes([...ja, { tipo: "linha_de_nascenca", data: nasc.data, inicio: nasc.inicio, fim: nasc.fim }], true);
+  }
+
+  if (acao.tipo !== "saida" || foco.indice == null) return nec;
   const d = p.dias?.[foco.indice];
-  if (!d || !entradaPorOmissao(d, isCinema(p))) return nec;
+  if (!d) return nec;
+  if (d.data !== hojeISO(agora) && agora.getHours() >= MADRUGADA_ATE_H) {
+    const minutos = minutosDesdeEntrada(d, agora);
+    if (minutos != null) return comConfirmacoes([...ja, { tipo: "saida_de_ontem", data: d.data, inicio: d.inicio, minutos }], false);
+  }
+  if (nec.tipo !== "direto" || !entradaPorOmissao(d, isCinema(p))) return nec;
   return { tipo: "confirmar", criaLinha: false, confirmacoes: [{ tipo: "entrada_por_omissao", inicio: d.inicio }] };
 }
 
@@ -641,6 +758,13 @@ export type ContextoEscrita = {
   descricao: string;
   /** Cinema na região PT (para a edição passar pelas regras do editor da folha) */
   regiaoPT: boolean;
+  /**
+   * A resposta à pergunta da linha de nascença. Só "usar" muda alguma coisa
+   * (e só quando a pergunta se aplica — linhaDeNascenca): em vez de criar a
+   * linha, a de nascença muda de data e recebe a escrita. Sem resposta, ou com
+   * "acrescentar", cria-se a linha.
+   */
+  linhaDeNascenca?: EscolhaNascenca;
 };
 
 /** O que o "Anular" precisa para desfazer UMA escrita. */
@@ -682,7 +806,9 @@ function marcaDepois(antes: RegistoDia | undefined, mudou: { inicio?: string; fi
  * Aplica a escrita e devolve uma folha NOVA. Só mexe em `inicio`, `fim` e na
  * marca `registo` de UMA linha (ou cria essa linha, pela ordem das datas, com
  * as predefinições do dia novo e as horas tal como escritas). Folga e feriado
- * ficam como estavam.
+ * ficam como estavam. Uma exceção, pedida por quem responde "usar esse dia" à
+ * pergunta da linha de nascença (ctx.linhaDeNascenca): em vez de criar a
+ * linha, a de nascença muda também de DATA.
  *
  * Não pergunta nada — as perguntas são de classificarRegisto e de quem chama.
  * Mas recusa (null) o que classificarRegisto impede ou manda pedir a hora:
@@ -702,6 +828,24 @@ export function aplicarRegisto<P extends Folha>(p: P, foco: Foco, acao: AcaoRegi
     // horas são as escritas — Entrada com a Saída vazia, nunca um 18:00 previsto.
     const inicio = acao.tipo === "manual" ? acao.inicio : agoraHM;
     const fim = acao.tipo === "manual" ? acao.fim : "";
+    // "Usar esse dia": a linha com que a folha nasceu passa a ser a deste dia.
+    // A data muda pelo editarCampoDia (as regras de quem muda a data de um dia
+    // ficam num sítio só) e as horas escrevem-se nela, como numa linha que já
+    // existia. O "Anular" repõe-na como nasceu, com a data dela.
+    const nasc = ctx.linhaDeNascenca === "usar" ? linhaDeNascenca(p, foco.data) : null;
+    if (nasc) {
+      let usada: Dia = editarCampoDia(nasc, "data", foco.data, cinemaPT);
+      usada = editarCampoDia(usada, "inicio", inicio, cinemaPT);
+      usada = editarCampoDia(usada, "fim", fim, cinemaPT);
+      usada = editarCampoDia(usada, "registo", marcaDepois(undefined, { inicio, fim }, iso), cinemaPT);
+      return {
+        projeto: semExemplo({ ...p, dias: [usada] }),
+        indice: 0,
+        criada: false,
+        linha: usada,
+        anular: { projetoId: p.id, indice: 0, escrito: usada, anterior: nasc },
+      };
+    }
     const nova: Dia = {
       ...novoDia(foco.data, { descricao: ctx.descricao, cinema, regiaoPT: ctx.regiaoPT, inicio, fim }),
       registo: marcaDepois(undefined, { inicio, fim }, iso),
@@ -909,4 +1053,149 @@ export function alvoPorOmissao(o: {
 /** As folhas candidatas que têm uma linha com esta data (cinema: "este dia é de outra semana — mudar de folha"). */
 export function folhasComData<P extends Folha>(candidatas: readonly P[], data: string): P[] {
   return candidatas.filter((p) => (p.dias ?? []).some((d) => d.data === data));
+}
+
+/* ───────────────────────── O que o ecrã pergunta e mostra ───────────────────────── */
+
+// As regras de que o ECRÃ (/hoje) precisa para perguntar, abrir o acerto à mão
+// e não escrever no sítio errado. Vivem aqui, e não no ecrã, para se testarem
+// (registoHojeEcra.test.ts).
+
+/** A pergunta deste tipo, se a escrita a pede (null se não pede). */
+export function confirmacaoDe<T extends TipoConfirmacao>(
+  nec: Necessidade | null | undefined,
+  tipo: T
+): Extract<Confirmacao, { tipo: T }> | null {
+  if (!nec || nec.tipo !== "confirmar") return null;
+  return (nec.confirmacoes.find((c) => c.tipo === tipo) as Extract<Confirmacao, { tipo: T }> | undefined) ?? null;
+}
+
+/**
+ * As perguntas que ainda FALTA responder, pela ordem em que se fazem. Uma
+ * pergunta está respondida quando o tipo dela está em `confirmadas` — menos a
+ * da linha de nascença, que tem duas respostas: sem a escolha feita continua
+ * por responder. É a mesma conta no ecrã (que pergunta) e na gravação (que
+ * recusa enquanto faltar alguma).
+ */
+export function perguntasEmFalta(
+  nec: Necessidade,
+  confirmadas: Iterable<TipoConfirmacao>,
+  nascenca?: EscolhaNascenca | null
+): Confirmacao[] {
+  if (nec.tipo !== "confirmar") return [];
+  const ja = new Set(confirmadas);
+  return nec.confirmacoes.filter((c) => !ja.has(c.tipo) || (c.tipo === "linha_de_nascenca" && !nascenca));
+}
+
+/**
+ * Com que valores abre o acerto à mão.
+ *
+ * Numa linha que só tem as horas com que a folha NASCE (porOmissao) os dois
+ * campos abrem VAZIOS: ninguém marcou aquelas horas. Abertos com 08:00 e 18:00,
+ * quem acertava só a Entrada (07:30) gravava 07:30–18:00 — um dia completo com
+ * uma Saída que ninguém marcou, e o lembrete dessa noite calado. Vazios, a
+ * Entrada escrita fica com a Saída por marcar, como no botão "Entrada agora".
+ *
+ * `o.inicio` / `o.fim` são valores postos por quem abre (a Saída que a pessoa
+ * acabou de pedir) e ganham sempre. O campo que abre com o cursor: o pedido;
+ * senão o fim quando só falta ele, senão o início.
+ */
+export function camposDoAcerto(
+  linha: Pick<ResumoLinha, "inicio" | "fim" | "porOmissao"> | null | undefined,
+  o: { inicio?: string; fim?: string; campo?: "inicio" | "fim" } = {}
+): { inicio: string; fim: string; campo: "inicio" | "fim" } {
+  const daLinha = linha && !linha.porOmissao ? linha : null;
+  const inicio = o.inicio ?? daLinha?.inicio ?? "";
+  const fim = o.fim ?? daLinha?.fim ?? "";
+  return { inicio, fim, campo: o.campo ?? (inicio && !fim ? "fim" : "inicio") };
+}
+
+/**
+ * "Guardar" no acerto com os DOIS campos vazios numa linha que só tem as horas
+ * de nascença: o acerto abriu assim (camposDoAcerto) e a pessoa não escreveu
+ * nada — fecha-se sem escrever. Sem isto, os campos vazios eram lidos como
+ * "apagar as duas horas" (recusado na publicidade; no cinema apagava-as).
+ */
+export function acertoVazioPorRegistar(
+  linha: Pick<ResumoLinha, "porOmissao"> | null | undefined,
+  inicio: string,
+  fim: string
+): boolean {
+  return !!linha?.porOmissao && !inicio && !fim;
+}
+
+/**
+ * A chave do ALVO de um diálogo: a folha e a linha (ou a falta dela) que
+ * estavam à frente quando ele abriu — a folha, a data, o índice e a impressão
+ * da linha (refDoFoco). O "Guardar" e o "Sim" voltam a calculá-la: se já não
+ * for a mesma (uma leitura trouxe outra cópia, o lembrete mandou para outro
+ * dia, a folha saiu das candidatas), o que a pessoa leu e confirmou era de
+ * outra linha — não se escreve nada. null = não há alvo (várias linhas).
+ *
+ * Num dia SEM linha conta também a linha de nascença (nascencaDoAlvo): a
+ * pergunta dela fala dessa linha, e uma leitura que a mudou (ou que trouxe uma
+ * segunda linha, e a pergunta deixou de se pôr) tem de fechar o diálogo.
+ */
+export function chaveDoAlvo(p: Folha, foco: Foco): string | null {
+  const ref = refDoFoco(p, foco);
+  return ref ? JSON.stringify([p.id, ref.data, ref.indice, ref.impressao ?? "", nascencaDoAlvo(p, foco)]) : null;
+}
+
+/**
+ * A impressão (impressaoDaLinha) da linha de nascença que a escrita num dia
+ * SEM linha teria à frente (linhaDeNascenca), ou "" (há linha no foco, ou a
+ * folha não está nesse caso). Entra na chave do alvo.
+ */
+export function nascencaDoAlvo(p: Folha, foco: Foco): string {
+  if (foco.estado === "varias" || (foco.estado !== "falta" && foco.indice != null)) return "";
+  const nasc = linhaDeNascenca(p, foco.data);
+  return nasc ? impressaoDaLinha(nasc) : "";
+}
+
+/**
+ * A pergunta da linha de nascença foi respondida (`respondidas`) mas, voltando
+ * a classificar com a folha de agora, já não se põe (`nec`): a folha mudou por
+ * baixo do diálogo. A escolha ("mudar esse dia" / "acrescentar") era sobre uma
+ * linha que já não está assim — seguir com ela acrescentava uma linha sem
+ * ninguém o ter pedido. Fecha-se sem escrever nada.
+ */
+export function nascencaDeixouDeSePor(respondidas: Iterable<TipoConfirmacao>, nec: Necessidade): boolean {
+  if (![...respondidas].includes("linha_de_nascenca")) return false;
+  return !(nec.tipo === "confirmar" && nec.confirmacoes.some((c) => c.tipo === "linha_de_nascenca"));
+}
+
+/**
+ * Onde o ecrã fica depois de um "Anular": no DIA que a pessoa estava a marcar.
+ * Quase sempre é a própria linha, reposta. Mas se a escrita tinha criado a
+ * linha (que saiu), ou tinha mudado a DATA da linha de nascença ("usar esse
+ * dia": a linha voltou à data com que nasceu), ficar na linha era saltar para
+ * outro dia — fica-se na data, que volta a não ter linha.
+ */
+export function focoDepoisDeAnular(p: Pick<Folha, "dias">, a: Pick<Anulacao, "escrito" | "anterior">, indice: number): Foco {
+  const naLinha = a.anterior && a.anterior.data === a.escrito.data ? focarLinha(p, indice) : null;
+  return naLinha ?? focarData(p, a.escrito.data);
+}
+
+/** Como o ecrã lê as folhas: ao abrir (com o endereço), ao mudar o dia, ou só os dados de agora. */
+export type ModoLeitura = "inicio" | "reiniciar" | "manter";
+export type ParamsHoje = { dia?: string | null; projeto?: string | null };
+/** Uma leitura "forte" (inicio / reiniciar) pedida e ainda por aplicar no ecrã. */
+export type LeituraPendente = { modo: "inicio" | "reiniciar"; params?: ParamsHoje };
+
+/**
+ * A leitura forte que fica POR APLICAR depois de se pedir mais uma. Uma
+ * leitura "manter" (a app voltou à frente, o relógio) que arranca a meio de um
+ * "reiniciar" ou de um "inicio" deita fora o resultado dele; sem memória, o
+ * ecrã ficava no dia de ontem até ao tique seguinte, e o ?dia= de um toque no
+ * lembrete perdia-se. Por isso o pedido forte fica guardado até uma leitura
+ * COM esse modo chegar ao ecrã — e qualquer leitura seguinte o leva.
+ *   • "inicio" substitui o que houver (traz o endereço novo);
+ *   • "reiniciar" não tira o lugar a um "inicio" por aplicar (esse já escolhe
+ *     a folha e o dia de raiz, com o relógio de agora, e ainda leva o endereço);
+ *   • "manter" não muda nada.
+ */
+export function juntarLeitura(pendente: LeituraPendente | null, modo: ModoLeitura, params?: ParamsHoje): LeituraPendente | null {
+  if (modo === "inicio") return { modo, params };
+  if (modo === "reiniciar") return pendente?.modo === "inicio" ? pendente : { modo };
+  return pendente;
 }

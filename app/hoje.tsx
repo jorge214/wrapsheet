@@ -52,20 +52,28 @@ import {
 import type { ProjectState } from "../src/storage/projects";
 import {
   acabaNoDiaSeguinte,
+  acertoVazioPorRegistar,
   alvoPorOmissao,
   andarData,
+  camposDoAcerto,
+  chaveDoAlvo,
+  confirmacaoDe,
   duracaoMin,
   focarData,
   focarLinha,
+  focoDepoisDeAnular,
   folhasComData,
   formatarDuracao,
   hojeISO,
   horaDe,
+  juntarLeitura,
   linhasDaFolha,
   mascararHora,
   minutosDesdeEntrada,
+  nascencaDeixouDeSePor,
   necessidadeDoRegisto,
   normalizarHora,
+  perguntasEmFalta,
   proximoPasso,
   refDoFoco,
   refocar,
@@ -74,7 +82,10 @@ import {
   type AcaoRegisto,
   type Anulacao,
   type Confirmacao,
+  type EscolhaNascenca,
   type Foco,
+  type LeituraPendente,
+  type ModoLeitura,
   type Necessidade,
   type TipoConfirmacao,
 } from "../src/storage/registoHoje";
@@ -90,6 +101,7 @@ import {
   mesAno,
   nomeDaFolha,
   periodoDaFolha,
+  rotuloDaFolha,
 } from "../src/ui/hojeTexto";
 
 // As cores de cada formato, as mesmas da lista de projetos e dos botões do perfil
@@ -109,11 +121,25 @@ type Vista = {
 
 type Aviso = { tom: "ok" | "local" | "espera" | "erro"; texto: string };
 
+// Os dois diálogos guardam o ALVO com que abriram (chaveDoAlvo: a folha e a
+// linha que estavam à frente). O "Guardar" e o "Sim" só escrevem se o ecrã
+// ainda estiver nesse alvo — ver alvoMudou.
 type Dialogo =
-  /** As perguntas de necessidadeDoRegisto, uma de cada vez */
-  | { tipo: "pergunta"; acao: AcaoRegisto; confirmacoes: Confirmacao[]; i: number; jaConfirmadas: TipoConfirmacao[] }
+  /** As perguntas de necessidadeDoRegisto, uma de cada vez. `nascenca` = a resposta já dada à da linha de nascença. */
+  | {
+      tipo: "pergunta";
+      alvo: string | null;
+      acao: AcaoRegisto;
+      confirmacoes: Confirmacao[];
+      i: number;
+      jaConfirmadas: TipoConfirmacao[];
+      nascenca?: EscolhaNascenca;
+    }
   /** O acerto à mão: os dois campos de hora */
-  | { tipo: "acerto"; inicio: string; fim: string; campo: "inicio" | "fim"; nota?: string; erro?: string };
+  | { tipo: "acerto"; alvo: string | null; inicio: string; fim: string; campo: "inicio" | "fim"; nota?: string; erro?: string };
+
+/** O texto de uma pergunta: a resposta principal (`sim`, ao lado do Cancelar) e as outras saídas, por cima. */
+type Pergunta = { texto: string; sim: string | null; outras: { rotulo: string; aoTocar: () => void }[] };
 
 const primeiro = (v: string | string[] | undefined): string | null => (Array.isArray(v) ? v[0] : v) || null;
 
@@ -198,6 +224,14 @@ export default function HojeScreen() {
   // Os parâmetros do endereço (?dia= / ?projeto=) já aplicados
   const paramsAplicados = useRef<string | null>(null);
   const chaveParams = `${pDia ?? ""}|${pProjeto ?? ""}`;
+  // Uma leitura "inicio" ou "reiniciar" pedida e ainda por chegar ao ecrã (juntarLeitura)
+  const pendenteRef = useRef<LeituraPendente | null>(null);
+
+  const limparEstado = useCallback(() => {
+    setAviso(null);
+    setAnulavel(null);
+    if (anularRelogio.current) clearTimeout(anularRelogio.current);
+  }, []);
 
   /* ───────────────────────── Ler ───────────────────────── */
 
@@ -206,49 +240,67 @@ export default function HojeScreen() {
    *   "inicio"    — ao abrir: a folha e o dia por omissão, com o que vier no endereço;
    *   "reiniciar" — o dia mudou com o ecrã aberto: por omissão outra vez, sem endereço;
    *   "manter"    — a mesma folha e o mesmo dia, com os dados de agora.
+   * Um "inicio" ou "reiniciar" que não chegou ao ecrã (outra leitura passou-lhe
+   * à frente, ou falhou) fica guardado: a leitura seguinte, seja qual for, leva-o.
    * Devolve a folha que ficou escolhida.
    */
   const carregar = useCallback(
-    async (modo: "inicio" | "reiniciar" | "manter"): Promise<string | null> => {
+    async (modo: ModoLeitura): Promise<string | null> => {
+      const pedido = (pendenteRef.current = juntarLeitura(pendenteRef.current, modo, { dia: pDia, projeto: pProjeto }));
+      const efetivo: ModoLeitura = pedido?.modo ?? "manter";
       const n = ++leituraRef.current;
       const instante = new Date();
       let d: FolhasDeHoje;
       try {
         d = await carregarHoje({
           agora: instante,
-          params: modo === "inicio" ? { dia: pDia, projeto: pProjeto } : undefined,
+          params: pedido?.modo === "inicio" ? pedido.params : undefined,
         });
       } catch {
         if (n === leituraRef.current && !vistaRef.current) setVista(null);
         return vistaRef.current?.projetoId ?? null;
       }
       if (n !== leituraRef.current) return vistaRef.current?.projetoId ?? null;
+      const antes = vistaRef.current;
       const nova = mudarVista((v) => {
-        const mesma = modo === "manter" && v?.projetoId ? d.candidatas.find((p) => p.id === v.projetoId) : undefined;
+        const mesma = efetivo === "manter" && v?.projetoId ? d.candidatas.find((p) => p.id === v.projetoId) : undefined;
         if (v && v.foco && mesma) {
           return { perfilId: d.perfilId, folhas: naOrdemDeAntes(d.candidatas, v.folhas), projetoId: mesma.id, foco: refocar(mesma, v.foco) };
         }
         diaRef.current = hojeISO(instante);
         return { perfilId: d.perfilId, folhas: d.candidatas, projetoId: d.alvo?.projetoId ?? null, foco: d.alvo?.foco ?? null };
       });
+      // Chegou ao ecrã: o pedido forte está cumprido (se entretanto não veio outro)
+      if (pendenteRef.current === pedido) pendenteRef.current = null;
+      // O ecrã passou para OUTRA folha ou OUTRO dia (o lembrete mandou para um
+      // ?dia novo, o dia mudou, a folha deixou de ser candidata): um diálogo
+      // aberto e a linha de estado eram do sítio de antes — saem.
+      if (antes && (antes.projetoId !== (nova?.projetoId ?? null) || (antes.foco?.data ?? null) !== (nova?.foco?.data ?? null))) {
+        setDialogo(null);
+        limparEstado();
+      }
       return nova?.projetoId ?? null;
     },
-    [pDia, pProjeto, mudarVista]
+    [pDia, pProjeto, mudarVista, setDialogo, limparEstado]
   );
 
   const userId = user?.id ?? null;
 
   /** Lê e, a seguir, confronta a folha escolhida com a cloud; se lá havia uma cópia mais nova, relê. */
   const refrescar = useCallback(
-    async (modo: "inicio" | "reiniciar" | "manter") => {
+    async (modo: ModoLeitura) => {
       const id = await carregar(modo);
       if (id && userId && (await atualizarFolha(userId, id))) await carregar("manter");
     },
     [carregar, userId]
   );
 
-  /** O relógio dos botões; e, se o dia mudou com o ecrã aberto, volta ao dia de hoje. */
-  const tique = useCallback(() => {
+  /**
+   * O relógio dos botões; e, se o dia mudou com o ecrã aberto, volta ao dia de
+   * hoje. Devolve true se pôs essa leitura a andar (quem chama não precisa de
+   * pedir outra).
+   */
+  const tique = useCallback((): boolean => {
     const n = new Date();
     setAgora(n);
     if (diaRef.current && hojeISO(n) !== diaRef.current && !dialogoRef.current && !ocupadoRef.current) {
@@ -256,7 +308,9 @@ export default function HojeScreen() {
       // entrada de hoje fosse escrita por cima da linha de ontem.
       setAviso(null);
       refrescar("reiniciar");
+      return true;
     }
+    return false;
   }, [refrescar]);
 
   // Ao entrar no ecrã e de cada vez que se volta a ele (p.ex. da folha):
@@ -290,8 +344,8 @@ export default function HojeScreen() {
       // escondida, e outro aparelho pode ter mexido na folha.
       const sub = AppState.addEventListener("change", (estado) => {
         if (estado !== "active") return;
-        tique();
-        refrescar("manter");
+        // (se o dia mudou, o tique já pôs a andar a leitura que volta a hoje)
+        if (!tique()) refrescar("manter");
       });
       return () => {
         clearTimeout(relogio);
@@ -322,17 +376,36 @@ export default function HojeScreen() {
   // Entrada vai criar) — não num dia fora da semana, ambíguo ou "sem trabalho"
   const podeAcertar = !!situacao && (situacao.tipo === "falta" || (situacao.tipo === "linha" && !situacao.linha.semTrabalho));
 
-  const limparEstado = useCallback(() => {
-    setAviso(null);
-    setAnulavel(null);
-    if (anularRelogio.current) clearTimeout(anularRelogio.current);
-  }, []);
-
   /** A folha e a linha do ecrã NESTE instante (não as do último desenho). */
   const atuais = () => {
     const v = vistaRef.current;
     const f = v?.folhas.find((p) => p.id === v.projetoId) ?? null;
     return v && f && v.foco ? { v, folha: f, foco: v.foco } : null;
+  };
+
+  /** O alvo que o ecrã tem à frente agora (chaveDoAlvo). */
+  const alvoAtual = (): string | null => {
+    const a = atuais();
+    return a ? chaveDoAlvo(a.folha, a.foco) : null;
+  };
+
+  /**
+   * O diálogo abriu sobre OUTRA linha (ou outra folha) que não a que o ecrã tem
+   * agora? Uma leitura por baixo dele trouxe outra cópia, ou o ecrã foi mandado
+   * para outro dia: o que a pessoa leu e ia confirmar já não é o que seria
+   * escrito. Fecha-se, não se escreve nada e diz-se porquê.
+   */
+  function alvoMudou(d: Dialogo): boolean {
+    if (d.alvo === alvoAtual()) return false;
+    setDialogo(null);
+    setAviso({ tom: "erro", texto: tx("hoje_alterado", "A folha mudou entretanto. Não foi escrito nada: confirma as horas e tenta de novo.") });
+    return true;
+  }
+
+  /** O ecrã ainda está nesta folha e neste dia? (o envio demora, e a pessoa pode ter andado) */
+  const aindaEm = (projetoId: string, data: string): boolean => {
+    const v = vistaRef.current;
+    return !!v && v.projetoId === projetoId && v.foco?.data === data;
   };
 
   /* ───────────────────────── Folha e dia ───────────────────────── */
@@ -392,6 +465,8 @@ export default function HojeScreen() {
         return tx("hoje_dia_sem_trabalho", "Este dia está marcado como dia sem trabalho. Muda-o na folha.");
       case "duracao_zero":
         return tx("hoje_duracao_zero", "O início e o fim não podem ser iguais.");
+      case "apagar_na_folha":
+        return tx("hoje_apagar_na_folha", "Não dá para deixar o dia sem horas. Para o tirar, remove-o na folha.");
       default:
         return tx("hoje_nao_deu", "Não dá para registar este dia aqui. Abre a folha.");
     }
@@ -416,7 +491,11 @@ export default function HojeScreen() {
     anularRelogio.current = setTimeout(() => setAnulavel(null), ANULAR_MS);
   }
 
-  /** `fim` põe já uma hora no campo do fim em vez da da linha (a Saída que a pessoa acabou de pedir). */
+  /**
+   * Abre o acerto à mão sobre a linha (ou o dia) em foco. `fim` põe já uma hora
+   * no campo do fim (a Saída que a pessoa acabou de pedir). Com que valores
+   * abre — vazio numa linha que só tem as horas de nascença — é do camposDoAcerto.
+   */
   function abrirAcerto(o: { nota?: string; campo?: "inicio" | "fim"; fim?: string } = {}) {
     const a = atuais();
     if (!a || ocupadoRef.current) return;
@@ -425,15 +504,18 @@ export default function HojeScreen() {
     if (!(sit.tipo === "falta" || (l && !l.semTrabalho))) return;
     setDialogo({
       tipo: "acerto",
-      inicio: l?.inicio ?? "",
-      fim: o.fim ?? l?.fim ?? "",
-      campo: o.campo ?? (l?.inicio && !l.fim ? "fim" : "inicio"),
+      alvo: chaveDoAlvo(a.folha, a.foco),
+      ...camposDoAcerto(l, { fim: o.fim, campo: o.campo }),
       nota: o.nota,
     });
   }
 
-  /** O que fazer com o que necessidadeDoRegisto disse: gravar, perguntar, pedir a hora ou explicar. */
-  function seguir(nec: Necessidade, acao: AcaoRegisto, jaConfirmadas: TipoConfirmacao[], instante: Date) {
+  /**
+   * O que fazer com o que necessidadeDoRegisto disse: gravar, perguntar, pedir
+   * a hora ou explicar. `nascenca` = a resposta já dada à pergunta da linha de
+   * nascença (acompanha a escrita até ser gravada).
+   */
+  function seguir(nec: Necessidade, acao: AcaoRegisto, jaConfirmadas: TipoConfirmacao[], instante: Date, nascenca?: EscolhaNascenca) {
     if (nec.tipo === "impedido") {
       setDialogo(null);
       if (nec.motivo !== "sem_alteracao") setAviso({ tom: "erro", texto: textoImpedido(nec) });
@@ -441,28 +523,34 @@ export default function HojeScreen() {
     }
     if (nec.tipo === "pedir_hora") {
       const a = atuais();
-      const inicio = a && a.foco.indice != null ? a.folha.dias[a.foco.indice]?.inicio || "" : "";
+      const sit = a ? situacaoDoFoco(a.folha, a.foco) : null;
+      const l = sit?.tipo === "linha" ? sit.linha : null;
+      setDialogo(null);
+      if (nec.motivo !== "outro_dia" && l?.porOmissao) {
+        // A "Entrada" desta linha é só a hora com que a folha nasce: o acerto
+        // abre com os dois campos vazios, e falar da hora de uma Entrada que
+        // ninguém marcou só confundia. Pedem-se as duas horas.
+        abrirAcerto({ campo: "inicio" });
+        return;
+      }
       const nota =
         nec.motivo === "outro_dia"
           ? tx("hoje_acerto_outro_dia", "Este dia não é hoje. Escreve a hora a que entraste.")
           : nec.motivo === "antes_da_entrada"
-            ? tx("hoje_acerto_antes", "Agora é mais cedo do que a Entrada ({{inicio}}). Escreve a hora a que saíste.", { inicio })
+            ? tx("hoje_acerto_antes", "Agora é mais cedo do que a Entrada ({{inicio}}). Escreve a hora a que saíste.", { inicio: l?.inicio ?? "" })
             : tx("hoje_acerto_longo", "A Entrada foi há {{duracao}}. Escreve a hora a que saíste.", {
                 duracao: formatarDuracao(nec.minutos ?? 0),
               });
-      setDialogo(null);
       abrirAcerto({ nota, campo: nec.motivo === "outro_dia" ? "inicio" : "fim" });
       return;
     }
-    if (nec.tipo === "confirmar") {
-      const faltam = nec.confirmacoes.filter((c) => !jaConfirmadas.includes(c.tipo));
-      if (faltam.length) {
-        setDialogo({ tipo: "pergunta", acao, confirmacoes: faltam, i: 0, jaConfirmadas });
-        return;
-      }
+    const faltam = perguntasEmFalta(nec, jaConfirmadas, nascenca);
+    if (faltam.length) {
+      setDialogo({ tipo: "pergunta", alvo: alvoAtual(), acao, confirmacoes: faltam, i: 0, jaConfirmadas, nascenca });
+      return;
     }
     setDialogo(null);
-    gravar(acao, jaConfirmadas, instante);
+    gravar(acao, jaConfirmadas, instante, nascenca);
   }
 
   /** O toque num dos botões grandes, ou o "Guardar" do acerto à mão. */
@@ -474,7 +562,7 @@ export default function HojeScreen() {
     seguir(necessidadeDoRegisto(a.folha, a.foco, acao, instante), acao, [], instante);
   }
 
-  async function gravar(acao: AcaoRegisto, confirmadas: TipoConfirmacao[], instante: Date) {
+  async function gravar(acao: AcaoRegisto, confirmadas: TipoConfirmacao[], instante: Date, nascenca?: EscolhaNascenca) {
     const a = atuais();
     if (!a || ocupadoRef.current) return;
     const ref = refDoFoco(a.folha, a.foco);
@@ -490,6 +578,7 @@ export default function HojeScreen() {
         ref,
         acao,
         confirmadas,
+        linhaDeNascenca: nascenca,
         userId,
         agora: instante,
         // Mal fica gravado neste aparelho (antes do envio, que sem rede demora):
@@ -503,16 +592,27 @@ export default function HojeScreen() {
         },
       });
       if (r.estado === "enviado" || r.estado === "local") {
+        // (A folha gravada já entrou no ecrã no aoGuardar. Pô-la outra vez
+        // agora, depois do envio, podia tapar uma cópia mais fresca que uma
+        // leitura trouxe entretanto.)
         if (ultima()) {
-          porGravada(r.projeto);
-          setAviso(
-            r.estado === "enviado"
-              ? { tom: "ok", texto: tx("hoje_guardado", "Guardado") }
-              : { tom: "local", texto: tx("hoje_guardado_local", "Guardado neste aparelho. Envia quando houver rede.") }
-          );
+          if (aindaEm(r.projeto.id, r.linha.data)) {
+            setAviso(
+              r.estado === "enviado"
+                ? { tom: "ok", texto: tx("hoje_guardado", "Guardado") }
+                : { tom: "local", texto: tx("hoje_guardado_local", "Guardado neste aparelho. É enviado quando abrires a app com rede.") }
+            );
+          } else {
+            // A pessoa já está noutra folha ou noutro dia: "Guardado" ali
+            // dizia-o da linha errada. Não se diz nada.
+            setAviso((x) => (x?.tom === "espera" ? null : x));
+          }
         }
       } else if (r.estado === "alterado") {
-        // Nada foi escrito: a folha que o ecrã mostrava já não era a de agora
+        // Nada foi escrito: a folha que o ecrã mostrava já não era a de agora.
+        // (Primeiro relê-se: se a folha saiu, o ecrã muda de folha e limpa a
+        // linha de estado — o aviso tem de vir depois, para explicar o salto.)
+        await carregar("manter");
         setAviso({
           tom: "erro",
           texto:
@@ -520,7 +620,6 @@ export default function HojeScreen() {
               ? tx("hoje_folha_saiu", "Esta folha já não está disponível. Não foi escrito nada.")
               : tx("hoje_alterado", "A folha mudou entretanto. Não foi escrito nada: confirma as horas e tenta de novo."),
         });
-        await carregar("manter");
       } else if (r.estado === "recusado") {
         // A folha lida na hora de gravar pede outra coisa (uma pergunta nova,
         // a hora escrita à mão…): mostra-se essa folha e segue-se o que ela pede.
@@ -533,16 +632,16 @@ export default function HojeScreen() {
         setAviso(null);
         soltar(minha);
         const nec = r.necessidade;
-        const semFaltas = nec.tipo === "direto" || (nec.tipo === "confirmar" && nec.confirmacoes.every((c) => confirmadas.includes(c.tipo)));
+        const semFaltas = nec.tipo === "direto" || (nec.tipo === "confirmar" && !perguntasEmFalta(nec, confirmadas, nascenca).length);
         if (semFaltas) {
           // (não devia acontecer: recusar sem faltar nada — não se insiste sozinho)
           setAviso({ tom: "erro", texto: tx("hoje_erro", "Não foi possível guardar. Tenta de novo.") });
         } else {
-          seguir(nec, acao, confirmadas, new Date());
+          seguir(nec, acao, confirmadas, new Date(), nascenca);
         }
       } else {
-        setAviso({ tom: "erro", texto: tx("hoje_erro", "Não foi possível guardar. Tenta de novo.") });
         await carregar("manter");
+        setAviso({ tom: "erro", texto: tx("hoje_erro", "Não foi possível guardar. Tenta de novo.") });
       }
     } finally {
       soltar(minha);
@@ -563,26 +662,32 @@ export default function HojeScreen() {
         aoGuardar: (projeto, indice) => {
           leituraRef.current++;
           // A linha voltou ao que era; se tinha sido criada pela escrita, saiu
-          porGravada(projeto, a.anterior == null ? focarData(projeto, a.escrito.data) : focarLinha(projeto, indice));
+          // — e se a escrita lhe tinha mudado a data ("usar esse dia"), voltou
+          // à data com que nasceu. O ecrã fica no dia que se estava a marcar.
+          porGravada(projeto, focoDepoisDeAnular(projeto, a, indice));
           setAviso({ tom: "espera", texto: tx("hoje_anulado_a_enviar", "Anulado neste aparelho. A enviar…") });
           soltar(minha);
         },
       });
       if (r.estado === "enviado" || r.estado === "local") {
+        // (como na gravação: nem a folha outra vez, nem "Anulado" noutro sítio)
         if (ultima()) {
-          porGravada(r.projeto);
-          setAviso(
-            r.estado === "enviado"
-              ? { tom: "ok", texto: tx("hoje_anulado", "Anulado") }
-              : { tom: "local", texto: tx("hoje_anulado_local", "Anulado neste aparelho. Envia quando houver rede.") }
-          );
+          if (aindaEm(r.projeto.id, a.escrito.data)) {
+            setAviso(
+              r.estado === "enviado"
+                ? { tom: "ok", texto: tx("hoje_anulado", "Anulado") }
+                : { tom: "local", texto: tx("hoje_anulado_local", "Anulado neste aparelho. É enviado quando abrires a app com rede.") }
+            );
+          } else {
+            setAviso((x) => (x?.tom === "espera" ? null : x));
+          }
         }
       } else if (r.estado === "alterado") {
+        await carregar("manter");
         setAviso({ tom: "erro", texto: tx("hoje_anular_alterado", "A folha mudou entretanto. Não foi anulado.") });
-        await carregar("manter");
       } else {
-        setAviso({ tom: "erro", texto: tx("hoje_erro_anular", "Não foi possível anular. Abre a folha para confirmar as horas.") });
         await carregar("manter");
+        setAviso({ tom: "erro", texto: tx("hoje_erro_anular", "Não foi possível anular. Abre a folha para confirmar as horas.") });
       }
     } finally {
       soltar(minha);
@@ -591,8 +696,11 @@ export default function HojeScreen() {
 
   /* ───────────────────────── Diálogos ───────────────────────── */
 
-  /** `outra` = o rótulo de uma segunda saída da pergunta: escrever as horas à mão (escreverAsHoras). */
-  function textoPergunta(c: Confirmacao): { texto: string; sim: string; outra?: string } {
+  /** Os minutos da pergunta da Saída de ontem com a conta de AGORA (o relógio anda com a pergunta aberta). */
+  const minutosDeOntem = (c: Extract<Confirmacao, { tipo: "saida_de_ontem" }>) => (confirmacaoDe(necSaida, "saida_de_ontem") ?? c).minutos;
+
+  /** O texto de uma pergunta e as saídas dela. `acao` = a escrita que a levantou. */
+  function textoPergunta(c: Confirmacao, acao: AcaoRegisto): Pergunta {
     const continuar = tx("hoje_conf_continuar", "Continuar");
     const substituir = tx("hoje_conf_substituir_sim", "Substituir");
     switch (c.tipo) {
@@ -603,15 +711,30 @@ export default function HojeScreen() {
             data: diaMesAno(c.data),
           }),
           sim: tx("hoje_conf_acrescentar", "Acrescentar"),
+          outras: [],
         };
       case "folga":
-        return { texto: tx("hoje_conf_folga", "Este dia é folga. Com horas passa a ser pago a dobrar. Continuar?"), sim: continuar };
+        return { texto: tx("hoje_conf_folga", "Este dia é folga. Com horas passa a ser pago a dobrar. Continuar?"), sim: continuar, outras: [] };
       case "substituir":
         return {
           texto: tx("hoje_conf_substituir", "Este dia já tem {{inicio}}–{{fim}} na folha. Substituir?", { inicio: c.inicio, fim: c.fim }),
           sim: substituir,
+          outras: [],
         };
       case "entrada_ja_marcada":
+        // No acerto à mão (a linha de outro dia, com a Entrada marcada) nada é
+        // apagado sozinho: o que se pergunta é se é mesmo a Entrada DESSE dia
+        // que se quer mudar — "marcar outra vez apaga a Saída" era mentira ali.
+        if (acao.tipo === "manual") {
+          return {
+            texto: tx("hoje_conf_entrada_outro_dia", "Este dia ({{data}}) não é hoje e já tem a Entrada marcada às {{inicio}}. Mudar a Entrada deste dia?", {
+              data: diaMes(foco?.data ?? ""),
+              inicio: c.inicio || "…",
+            }),
+            sim: continuar,
+            outras: [],
+          };
+        }
         return c.fim
           ? {
               texto: tx("hoje_conf_entrada_apaga", "Este dia já tem {{inicio}}–{{fim}} registado. Marcar a Entrada outra vez apaga a Saída. Continuar?", {
@@ -619,25 +742,52 @@ export default function HojeScreen() {
                 fim: c.fim,
               }),
               sim: continuar,
+              outras: [],
             }
-          : { texto: tx("hoje_conf_entrada", "A Entrada já está marcada às {{inicio}}. Substituir?", { inicio: c.inicio }), sim: substituir };
+          : { texto: tx("hoje_conf_entrada", "A Entrada já está marcada às {{inicio}}. Substituir?", { inicio: c.inicio }), sim: substituir, outras: [] };
       case "saida_ja_marcada":
-        return { texto: tx("hoje_conf_saida", "A Saída já está marcada às {{fim}}. Substituir?", { fim: c.fim }), sim: substituir };
+        return { texto: tx("hoje_conf_saida", "A Saída já está marcada às {{fim}}. Substituir?", { fim: c.fim }), sim: substituir, outras: [] };
       case "entrada_por_omissao":
         // "Saída agora" num dia cuja Entrada ninguém marcou: as 08:00 são só
         // a hora com que a folha nasce. Confirmar grava a Saída; senão, as horas à mão.
         return {
           texto: tx("hoje_conf_entrada_omissao", "A Entrada deste dia está como {{inicio}}, a hora com que a folha nasce. Está certa?", { inicio: c.inicio }),
           sim: tx("hoje_conf_entrada_omissao_sim", "Está certa"),
-          outra: tx("hoje_conf_escrever_horas", "Escrever as horas"),
+          outras: [{ rotulo: tx("hoje_conf_escrever_horas", "Escrever as horas"), aoTocar: escreverAsHoras }],
         };
+      case "saida_de_ontem":
+        // "Saída agora" de manhã numa linha de ontem: quase sempre é a Saída de
+        // ontem que ficou por marcar. Diz-se o turno que ia ficar escrito;
+        // confirmar grava a hora de agora, senão escreve-se a hora a que se saiu.
+        return {
+          texto: tx("hoje_conf_saida_ontem", "A Entrada foi ontem às {{inicio}}. Marcar a Saída agora dá {{duracao}} de turno.", {
+            inicio: c.inicio,
+            duracao: formatarDuracao(minutosDeOntem(c)),
+          }),
+          sim: tx("hoje_saida_agora", "Saída agora"),
+          outras: [{ rotulo: tx("hoje_escrever_hora", "Escrever a hora"), aoTocar: escreverASaida }],
+        };
+      case "linha_de_nascenca": {
+        // A folha só tem a linha com que nasceu, de outro dia. Duas respostas,
+        // nenhuma mais "certa" do que a outra — por isso vão as duas por cima,
+        // iguais, e ao lado do Cancelar não fica nenhuma.
+        const v = { data: diaMes(c.data), inicio: c.inicio, fim: c.fim, novo: diaMes(foco?.data ?? "") };
+        return {
+          texto: tx("hoje_conf_nascenca", "Esta folha só tem o dia {{data}}, ainda com as horas com que nasceu ({{inicio}}–{{fim}}). Se não trabalhaste nesse dia, muda-o para {{novo}}. Se acrescentares o dia {{novo}}, o dia {{data}} continua na folha e é pago.", v),
+          sim: null,
+          outras: [
+            { rotulo: tx("hoje_conf_nascenca_usar", "Mudar esse dia para {{novo}}", v), aoTocar: () => responder("usar") },
+            { rotulo: tx("hoje_conf_nascenca_acrescentar", "Acrescentar o dia {{novo}}", v), aoTocar: () => responder("acrescentar") },
+          ],
+        };
+      }
     }
   }
 
   /** A outra saída da pergunta da Entrada por omissão: não está certa — acertam-se as duas horas à mão. */
   function escreverAsHoras() {
     const d = dialogoRef.current;
-    if (!d || d.tipo !== "pergunta") return;
+    if (!d || d.tipo !== "pergunta" || alvoMudou(d)) return;
     // A Saída que a pessoa acabou de pedir fica já escrita no campo (a hora
     // deste toque) — senão o campo trazia o fim com que a folha nasceu, e
     // acertar só a Entrada gravava um 18:00 que ninguém marcou.
@@ -652,11 +802,28 @@ export default function HojeScreen() {
     });
   }
 
-  function responderSim() {
+  /** A outra saída da pergunta da Saída de ontem: não foi agora — escreve-se a hora a que se saiu. */
+  function escreverASaida() {
     const d = dialogoRef.current;
-    if (!d || d.tipo !== "pergunta") return;
+    if (!d || d.tipo !== "pergunta" || alvoMudou(d)) return;
+    const c = d.confirmacoes.find((x): x is Extract<Confirmacao, { tipo: "saida_de_ontem" }> => x.tipo === "saida_de_ontem");
+    setDialogo(null);
+    abrirAcerto({
+      campo: "fim",
+      nota: c ? tx("hoje_acerto_longo", "A Entrada foi há {{duracao}}. Escreve a hora a que saíste.", { duracao: formatarDuracao(minutosDeOntem(c)) }) : undefined,
+    });
+  }
+
+  /**
+   * A resposta que deixa a escrita seguir: o "sim" ou, na pergunta da linha de
+   * nascença, uma das duas escolhas (que fica guardada até à gravação).
+   */
+  function responder(escolha?: EscolhaNascenca) {
+    const d = dialogoRef.current;
+    if (!d || d.tipo !== "pergunta" || alvoMudou(d)) return;
+    const nascenca = escolha ?? d.nascenca;
     if (d.i < d.confirmacoes.length - 1) {
-      setDialogo({ ...d, i: d.i + 1 });
+      setDialogo({ ...d, i: d.i + 1, nascenca });
       return;
     }
     const a = atuais();
@@ -669,7 +836,16 @@ export default function HojeScreen() {
     // folha (ou o relógio) pode ter mudado o que é preciso.
     const instante = new Date();
     const todas = [...d.jaConfirmadas, ...d.confirmacoes.map((c) => c.tipo)];
-    seguir(necessidadeDoRegisto(a.folha, a.foco, d.acao, instante), d.acao, todas, instante);
+    const nec = necessidadeDoRegisto(a.folha, a.foco, d.acao, instante);
+    // Respondeu-se à pergunta da linha de nascença e ela já não se põe (a
+    // folha mudou por baixo): seguir com a escolha acrescentava uma linha que
+    // ninguém pediu. Fecha-se sem escrever nada, como no alvoMudou.
+    if (nascencaDeixouDeSePor(todas, nec)) {
+      setDialogo(null);
+      setAviso({ tom: "erro", texto: tx("hoje_alterado", "A folha mudou entretanto. Não foi escrito nada: confirma as horas e tenta de novo.") });
+      return;
+    }
+    seguir(nec, d.acao, todas, instante, nascenca);
   }
 
   function escreverHora(campo: "inicio" | "fim", texto: string) {
@@ -685,10 +861,18 @@ export default function HojeScreen() {
     const d = dialogoRef.current;
     const a = atuais();
     if (!d || d.tipo !== "acerto" || !a || ocupadoRef.current) return;
+    if (alvoMudou(d)) return;
     const inicio = normalizarHora(d.inicio);
     const fim = normalizarHora(d.fim);
     if (inicio == null || fim == null) {
       setDialogo({ ...d, erro: tx("hoje_acerto_invalida", "Hora inválida. Escreve, por exemplo, 08:30.") });
+      return;
+    }
+    // Uma linha só com as horas de nascença abre com os campos vazios; guardar
+    // sem escrever nada não é "apagar as horas" — fecha-se e não se escreve.
+    const sit = situacaoDoFoco(a.folha, a.foco);
+    if (acertoVazioPorRegistar(sit.tipo === "linha" ? sit.linha : null, inicio, fim)) {
+      setDialogo(null);
       return;
     }
     const acao: AcaoRegisto = { tipo: "manual", inicio, fim };
@@ -700,6 +884,7 @@ export default function HojeScreen() {
       else if (nec.motivo === "falta_entrada") setDialogo({ ...d, erro: tx("hoje_acerto_falta_inicio", "Falta a hora de início.") });
       else if (nec.motivo === "duracao_zero") setDialogo({ ...d, erro: tx("hoje_duracao_zero", "O início e o fim não podem ser iguais.") });
       else if (nec.motivo === "hora_invalida") setDialogo({ ...d, erro: tx("hoje_acerto_invalida", "Hora inválida. Escreve, por exemplo, 08:30.") });
+      else if (nec.motivo === "apagar_na_folha") setDialogo({ ...d, erro: tx("hoje_apagar_na_folha", "Não dá para deixar o dia sem horas. Para o tirar, remove-o na folha.") });
       else seguir(nec, acao, [], instante);
       return;
     }
@@ -709,9 +894,17 @@ export default function HojeScreen() {
   /* ───────────────────────── Saídas cedo ───────────────────────── */
 
   const fechar = () => {
+    // A meio de uma gravação não se sai: a folha ainda não ficou escrita
+    if (ocupadoRef.current) return;
     // Aberto por uma notificação ou pelo atalho da PWA não há para onde voltar
     if (router.canGoBack()) router.back();
     else router.replace("/");
+  };
+
+  /** "Abrir a folha" — só com a gravação feita: a meio dela, o editor abria com a cópia de antes. */
+  const abrirAFolha = (id: string) => {
+    if (ocupadoRef.current) return;
+    router.push(`/projects/${id}`);
   };
 
   if (loading) {
@@ -725,7 +918,14 @@ export default function HojeScreen() {
 
   const cabecalho = (
     <View style={s.cabecalho}>
-      <Pressable onPress={fechar} hitSlop={12} accessibilityRole="button" style={s.voltar}>
+      <Pressable
+        onPress={fechar}
+        disabled={ocupado}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: ocupado }}
+        style={[s.voltar, ocupado && { opacity: 0.6 }]}
+      >
         <Text style={s.voltarTexto} numberOfLines={1}>
           ‹ {tx("back", "Voltar")}
         </Text>
@@ -838,12 +1038,18 @@ export default function HojeScreen() {
     }
     // Não se escreve "agora" (outro dia, turno com mais de 20 h…): o botão abre o acerto à mão
     if (nec.tipo === "pedir_hora") return { rotulo: curto, hora: null, dica: tx("hoje_escrever_hora", "Escrever a hora"), ativo: true };
+    // A Saída de manhã numa linha de ontem: o toque pergunta primeiro (agora,
+    // ou a hora a que se saiu) — o botão não promete a hora de agora.
+    const deOntem = acao === "saida" ? confirmacaoDe(nec, "saida_de_ontem") : null;
+    if (deOntem) {
+      return { rotulo: curto, hora: null, dica: tx("hoje_entrada_de_ontem", "Entrada de ontem às {{inicio}}", { inicio: deOntem.inicio }), ativo: true };
+    }
     return { rotulo: comAgora, hora: horaDe(agora), dica: null, ativo: true };
   };
   const bEntrada = botao(necEntrada, "entrada");
   const bSaida = botao(necSaida, "saida");
 
-  const pergunta = dialogo?.tipo === "pergunta" ? textoPergunta(dialogo.confirmacoes[dialogo.i]) : null;
+  const pergunta = dialogo?.tipo === "pergunta" ? textoPergunta(dialogo.confirmacoes[dialogo.i], dialogo.acao) : null;
   const acerto = dialogo?.tipo === "acerto" ? dialogo : null;
   // A duração do que está escrito no acerto, para se ver o que vai ficar
   // (um fim antes do início é lido como "acaba no dia seguinte")
@@ -970,7 +1176,8 @@ export default function HojeScreen() {
                     >
                       <Text style={s.horaRotulo}>{campo === "inicio" ? tx("hoje_inicio", "Início") : tx("hoje_fim", "Fim")}</Text>
                       <View style={{ flexDirection: "row", alignItems: "center" }}>
-                        <Text style={[s.horaValor, !valor && { color: COLORS.sub }]}>{valor || "--:--"}</Text>
+                        {/* as horas com que a folha nasce, que ninguém registou, vão apagadas (o acerto abre vazio) */}
+                        <Text style={[s.horaValor, (!valor || linha?.porOmissao) && { color: COLORS.sub }]}>{valor || "--:--"}</Text>
                         <Ionicons name="create-outline" size={16} color={COLORS.sub} style={{ marginLeft: 8 }} />
                       </View>
                     </Pressable>
@@ -1013,6 +1220,9 @@ export default function HojeScreen() {
               const focada = foco.estado === "linha" && foco.indice === l.indice;
               // dia com várias linhas e nenhuma escolhida: as candidatas ficam assinaladas
               const candidata = foco.estado === "varias" && l.data === foco.data;
+              // Só as horas com que a folha nasce, sem marca: ninguém registou
+              // este dia — não pode parecer um dia trabalhado.
+              const porRegistar = l.porOmissao && !l.semTrabalho;
               return (
                 <Pressable
                   key={`${l.indice}-${l.data}`}
@@ -1033,12 +1243,17 @@ export default function HojeScreen() {
                     {diaDaSemanaCurto(l.data, lang)} {diaMes(l.data)}
                   </Text>
                   <Text
-                    style={[s.linhaHoras, l.estado === "em_curso" && { color: VERDE }, l.estado === "por_registar" && { color: COLORS.sub }]}
+                    style={[
+                      s.linhaHoras,
+                      l.estado === "em_curso" && { color: VERDE },
+                      (l.estado === "por_registar" || porRegistar) && { color: COLORS.sub },
+                    ]}
                     numberOfLines={1}
                   >
                     {horasDaLinha(l)}
                   </Text>
                   <View style={s.linhaEtiquetas}>
+                    {porRegistar && <Etiqueta texto={tx("hoje_por_registar", "Por registar")} cor={COLORS.sub} />}
                     {l.folga && <Etiqueta texto={tx("hoje_folga", "Folga")} cor={COR_FORMATO.cinema} />}
                     {l.feriado && <Etiqueta texto={tx("hoje_feriado", "Feriado")} cor={COR_FORMATO.publicidade} />}
                     {l.semTrabalho && <Etiqueta texto={tx("hoje_sem_trabalho", "Sem trabalho")} cor={COLORS.sub} />}
@@ -1049,7 +1264,13 @@ export default function HojeScreen() {
           </View>
 
           {/* ── O resto faz-se na folha ── */}
-          <Pressable onPress={() => router.push(`/projects/${folha.id}`)} accessibilityRole="button" style={({ pressed }) => [s.abrirFolha, mao, pressed && s.premido]}>
+          <Pressable
+            onPress={() => abrirAFolha(folha.id)}
+            disabled={ocupado}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: ocupado }}
+            style={({ pressed }) => [s.abrirFolha, mao, ocupado && { opacity: 0.6 }, pressed && s.premido]}
+          >
             <Ionicons name="document-text-outline" size={20} color={COLORS.text} style={{ marginRight: 10 }} />
             <View style={{ flex: 1 }}>
               <Text style={s.abrirFolhaTexto}>{tx("hoje_abrir_folha", "Abrir a folha")}</Text>
@@ -1077,18 +1298,25 @@ export default function HojeScreen() {
                     {dataLonga(foco.data, lang)} · {nomeDaFolha(folha, lang, tLivre)}
                   </Text>
                   <Text style={s.caixaTexto}>{pergunta.texto}</Text>
-                  {pergunta.outra && (
-                    <Pressable onPress={escreverAsHoras} accessibilityRole="button" style={({ pressed }) => [s.botaoLinha, { marginTop: 14 }, mao, pressed && s.premido]}>
-                      <Text style={s.botaoLinhaTexto}>{pergunta.outra}</Text>
+                  {pergunta.outras.map((o, n) => (
+                    <Pressable
+                      key={o.rotulo}
+                      onPress={o.aoTocar}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [s.botaoLinha, n === 0 && { marginTop: 14 }, mao, pressed && s.premido]}
+                    >
+                      <Text style={[s.botaoLinhaTexto, { textAlign: "center" }]}>{o.rotulo}</Text>
                     </Pressable>
-                  )}
+                  ))}
                   <View style={s.caixaBotoes}>
                     <Pressable onPress={() => setDialogo(null)} accessibilityRole="button" style={({ pressed }) => [s.caixaNao, mao, pressed && s.premido]}>
                       <Text style={s.caixaNaoTexto}>{tx("cancel", "Cancelar")}</Text>
                     </Pressable>
-                    <Pressable onPress={responderSim} accessibilityRole="button" style={({ pressed }) => [s.caixaSim, mao, pressed && s.premido]}>
-                      <Text style={s.caixaSimTexto}>{pergunta.sim}</Text>
-                    </Pressable>
+                    {pergunta.sim != null && (
+                      <Pressable onPress={() => responder()} accessibilityRole="button" style={({ pressed }) => [s.caixaSim, mao, pressed && s.premido]}>
+                        <Text style={s.caixaSimTexto}>{pergunta.sim}</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </>
               )}
@@ -1122,7 +1350,7 @@ export default function HojeScreen() {
                     ))}
                   </View>
                   <Text style={[s.caixaAjuda, acerto.erro ? { color: COLORS.danger, fontWeight: "800" } : null]}>
-                    {acerto.erro ?? acertoDuracao ?? tx("hoje_acerto_hint", "Só os números: 0830 fica 08:30. Vazio apaga a hora.")}
+                    {acerto.erro ?? acertoDuracao ?? tx("hoje_acerto_hint", "Só os números: 0830 fica 08:30. Fim vazio = saída por marcar.")}
                   </Text>
                   <View style={s.caixaBotoes}>
                     <Pressable onPress={() => setDialogo(null)} accessibilityRole="button" style={({ pressed }) => [s.caixaNao, mao, pressed && s.premido]}>
@@ -1206,6 +1434,10 @@ function SeletorDeFolhas({
         const sel = p.id === escolhida;
         const cinema = isCinema(p);
         const cliente = String(p.projeto?.produtora ?? "").trim();
+        const formato = cinema ? tx("format_cinema_short", "Cinema") : tx("format_publicidade", "Publicidade");
+        const nome = nomeDaFolha(p, lang, tLivre);
+        const sub = cliente ? `${cliente} · ${periodoDaFolha(p)}` : periodoDaFolha(p);
+        const aDecorrer = emCurso.has(p.id);
         return (
           <Pressable
             key={p.id}
@@ -1216,6 +1448,9 @@ function SeletorDeFolhas({
             }}
             accessibilityRole="button"
             accessibilityState={{ selected: sel }}
+            // Dito por inteiro: o "Em curso" de baixo guarda sempre o lugar
+            // (invisível) e, lido pelos filhos, saía em todas as folhas
+            accessibilityLabel={rotuloDaFolha({ formato, nome, sub, emCurso: aDecorrer ? tx("hoje_em_curso", "Em curso") : null })}
             style={({ pressed, hovered }: any) => [
               s.folha,
               uma && { flex: 1, width: undefined },
@@ -1228,18 +1463,24 @@ function SeletorDeFolhas({
             <View style={s.folhaTopo}>
               <View style={[s.formato, { backgroundColor: cinema ? COR_FORMATO.cinema : COR_FORMATO.publicidade }]}>
                 <Text style={s.formatoTexto} numberOfLines={1}>
-                  {cinema ? tx("format_cinema_short", "Cinema") : tx("format_publicidade", "Publicidade")}
+                  {formato}
                 </Text>
               </View>
               {sel && <Ionicons name="checkmark-circle" size={18} color={corTexto} />}
             </View>
             <Text style={s.folhaNome} numberOfLines={1}>
-              {nomeDaFolha(p, lang, tLivre)}
+              {nome}
             </Text>
             <Text style={s.folhaSub} numberOfLines={1}>
-              {cliente ? `${cliente} · ${periodoDaFolha(p)}` : periodoDaFolha(p)}
+              {sub}
             </Text>
-            <Text style={[s.folhaEmCurso, !emCurso.has(p.id) && { opacity: 0 }]} numberOfLines={1}>
+            <Text
+              style={[s.folhaEmCurso, !aDecorrer && { opacity: 0 }]}
+              numberOfLines={1}
+              importantForAccessibility={aDecorrer ? "auto" : "no"}
+              accessibilityElementsHidden={!aDecorrer}
+              aria-hidden={!aDecorrer}
+            >
               ● {tx("hoje_em_curso", "Em curso")}
             </Text>
           </Pressable>

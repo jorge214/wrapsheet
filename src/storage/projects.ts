@@ -476,12 +476,33 @@ export async function getProject(id: string): Promise<ProjectState | null> {
 // keepTimestamp: usado pelo sync ao aplicar dados vindos da cloud — preserva
 // o updatedAt remoto (carimbar "agora" fazia cada download parecer uma edição
 // nova e os aparelhos entravam em pingue-pongue de uploads).
+//
+// O carimbo de uma gravação NOVA é a hora deste aparelho — mas nunca igual ou
+// anterior ao da cópia em que ela assenta (o `updatedAt` com que `p` chega).
+// Com o relógio do outro aparelho adiantado (2 minutos chegam), a folha vinha
+// de lá com um carimbo "do futuro"; a hora marcada aqui por cima ficava
+// carimbada ANTES dela, e para a sincronização a cópia velha do outro
+// aparelho é que era a mais nova: voltava a subir e apagava a hora.
+//
+// Com a base no futuro não basta a base + 1 ms: dois aparelhos a gravar por
+// cima da MESMA cópia do futuro davam o MESMO carimbo, e para a sincronização
+// carimbos iguais estão em dia — as duas versões nunca se reconciliavam. Vai
+// a base + 1 ms + 0 a 999 ms ao acaso (sempre maior do que a base).
+export function carimboNovo(base: unknown, agora: Date = new Date(), acaso: () => number = Math.random): string {
+  const b = typeof base === "number" ? base : Date.parse(String(base ?? ""));
+  const n = agora.getTime();
+  const salto = () => Math.min(999, Math.max(0, Math.floor(acaso() * 1000) || 0));
+  // (sem carimbo, ou com um que não é data nenhuma: a hora de agora)
+  const t = Number.isFinite(b) && b >= n && b < 8.64e15 ? b + 1 + salto() : n;
+  return new Date(t).toISOString();
+}
+
 export async function saveProject(
   p: ProjectState,
   opts?: { keepTimestamp?: boolean }
 ): Promise<ProjectState> {
   const updatedAt =
-    opts?.keepTimestamp && p.updatedAt ? p.updatedAt : new Date().toISOString();
+    opts?.keepTimestamp && p.updatedAt ? p.updatedAt : carimboNovo(p.updatedAt);
   // O sync grava aqui o blob da cloud TAL COMO VEIO (sem passar pelo
   // upgradeProject): se um aparelho antigo lhe tirou a etiqueta de cinema,
   // repõe-se já, na folha e no resumo da lista.

@@ -172,6 +172,13 @@ export function emExclusivo<T>(fn: () => Promise<T>): Promise<T> {
 // última vez (ms; só nesta sessão da app). Serve ao registo rápido para não
 // repetir o pedido a cada toque (ver pullProjectFromCloud).
 const confrontadaEm = new Map<string, number>();
+// E quando o pedido de UMA folha falhou ou passou do prazo pela última vez
+// (ms; idem). Com a rede má — ou o token expirado, que o cliente Supabase
+// tenta renovar durante muitos segundos antes de fazer o pedido — cada toque
+// do registo rápido esperava o prazo inteiro antes de gravar no aparelho. Quem
+// escreve pede para não insistir num pedido que acabou de falhar
+// (`seNaoFalhouHaMenosDeMs`); um confronto que corra bem apaga a memória.
+const falhouEm = new Map<string, number>();
 
 export type LinhaDaCloud = { data?: any; updated_at?: any };
 
@@ -213,6 +220,7 @@ export async function aplicarLinhaDaCloud(row: LinhaDaCloud): Promise<"invalida"
     return "aplicada" as const;
   });
   confrontadaEm.set(String(remote.id), Date.now());
+  falhouEm.delete(String(remote.id));
   return resultado;
 }
 
@@ -244,6 +252,10 @@ async function downloadProjects(userId: string): Promise<void> {
  *   "ok"      — perguntou-se e a cópia local ficou em dia;
  *   "falhou"  — sem rede, erro ou passou o prazo. Quem chama segue com a
  *               cópia local: marcar a hora nunca fica à espera da rede.
+ *               Também sem pedir nada, se o último pedido desta folha falhou
+ *               há menos de `seNaoFalhouHaMenosDeMs` (é a ESCRITA que o pede:
+ *               com a rede má, cada toque esperava o prazo inteiro antes de
+ *               gravar no aparelho; o ecrã, ao abrir, volta sempre a tentar).
  *
  * O prazo corta só a ESPERA pela resposta. Uma resposta que chegue depois dele
  * não é aplicada (gravaria por cima do que entretanto se escreveu); uma que
@@ -260,10 +272,16 @@ async function downloadProjects(userId: string): Promise<void> {
 export async function pullProjectFromCloud(
   userId: string,
   projectId: string,
-  opts?: { timeoutMs?: number; seMaisVelhaQueMs?: number }
+  opts?: { timeoutMs?: number; seMaisVelhaQueMs?: number; seNaoFalhouHaMenosDeMs?: number }
 ): Promise<"recente" | "ok" | "falhou"> {
   const idade = Date.now() - (confrontadaEm.get(projectId) ?? 0);
   if (opts?.seMaisVelhaQueMs != null && idade < opts.seMaisVelhaQueMs) return "recente";
+  const falha = falhouEm.get(projectId);
+  if (opts?.seNaoFalhouHaMenosDeMs != null && falha != null && Date.now() - falha < opts.seNaoFalhouHaMenosDeMs) return "falhou";
+  const falhou = () => {
+    falhouEm.set(projectId, Date.now());
+    return "falhou" as const;
+  };
 
   const PRAZO = Symbol("prazo");
   let relogio: ReturnType<typeof setTimeout> | undefined;
@@ -284,21 +302,22 @@ export async function pullProjectFromCloud(
 
   const resposta = await Promise.race([pedido, prazo]);
   if (relogio) clearTimeout(relogio);
-  if (resposta === PRAZO) return "falhou";
+  if (resposta === PRAZO) return falhou();
 
   const { data, error } = resposta as { data: LinhaDaCloud[] | null; error: any };
   if (error) {
     console.error("[sync] pullProjectFromCloud:", error?.message ?? error);
-    return "falhou";
+    return falhou();
   }
   try {
     const row = data?.[0];
     if (row) await aplicarLinhaDaCloud(row);
     // Ainda não está na cloud (nunca foi enviada): não há lá nada mais novo
     else confrontadaEm.set(projectId, Date.now());
+    falhouEm.delete(projectId);
     return "ok";
   } catch {
-    return "falhou";
+    return falhou();
   }
 }
 

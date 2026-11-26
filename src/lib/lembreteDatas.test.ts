@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   andarHora,
   arrumarPreenchidos,
+  avisoDaEdicaoDeHoras,
   chaveDia,
   diasQueContam,
   diferencas,
@@ -339,5 +340,28 @@ describe("eCampoDeHoras", () => {
   it("só as células de hora contam como dia preenchido (não a descrição nem o dinheiro)", () => {
     for (const f of ["inicio", "fim", "refeicaoTrabalho"]) expect(eCampoDeHoras(f)).toBe(true);
     for (const f of ["descricao", "data", "salarioDia", "refeicao", undefined]) expect(eCampoDeHoras(f)).toBe(false);
+  });
+});
+
+describe("o que uma edição de horas no editor da folha diz ao lembrete", () => {
+  it("um turno ABERTO (início sem fim) não é um dia preenchido: desfaz o aviso", () => {
+    // acertou-se a Entrada de um dia que ainda não tem Saída
+    expect(avisoDaEdicaoDeHoras("inicio", { inicio: "08:30", fim: "" })).toBe("desnotar");
+    // apagou-se a Saída (ou mexeu-se na refeição) de um dia aberto
+    expect(avisoDaEdicaoDeHoras("fim", { inicio: "08:30", fim: "" })).toBe("desnotar");
+    expect(avisoDaEdicaoDeHoras("refeicaoTrabalho", { inicio: "08:30" })).toBe("desnotar");
+  });
+
+  it("tudo o resto fica como sempre: uma edição de horas conta como dia preenchido", () => {
+    expect(avisoDaEdicaoDeHoras("fim", { inicio: "08:30", fim: "19:00" })).toBe("notar");
+    expect(avisoDaEdicaoDeHoras("inicio", { inicio: "08:30", fim: "19:00" })).toBe("notar");
+    expect(avisoDaEdicaoDeHoras("inicio", { inicio: "", fim: "" })).toBe("notar");
+    expect(avisoDaEdicaoDeHoras("inicio", undefined)).toBe("notar");
+  });
+
+  it("um campo que não é de horas não diz nada", () => {
+    expect(avisoDaEdicaoDeHoras("descricao", { inicio: "08:30", fim: "" })).toBeNull();
+    expect(avisoDaEdicaoDeHoras("data", { inicio: "08:30", fim: "19:00" })).toBeNull();
+    expect(avisoDaEdicaoDeHoras(undefined, { inicio: "08:30", fim: "" })).toBeNull();
   });
 });

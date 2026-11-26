@@ -122,6 +122,20 @@ export function periodoDaFolha(p: ProjectState): string {
   return mesAno(p.projeto?.mes, p.projeto?.ano);
 }
 
+/**
+ * O que um leitor de ecrã diz de um cartão de folha do seletor de /hoje: o
+ * formato, o nome, o cliente e o período — e "em curso" SÓ quando há um turno
+ * aberto nessa folha. (O cartão guarda sempre o lugar desse texto, invisível,
+ * para não mudar de altura; lido tal e qual, todas as folhas eram anunciadas
+ * como "em curso".) As partes vazias ficam de fora.
+ */
+export function rotuloDaFolha(o: { formato: string; nome: string; sub: string; emCurso?: string | null }): string {
+  return [o.formato, o.nome, o.sub, o.emCurso]
+    .map((x) => String(x ?? "").trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** "08:12 – 19:47", "08:12 – …" (Saída por marcar) ou "—" (sem horas). */
 export function horasDaLinha(l: Pick<ResumoLinha, "inicio" | "fim">): string {
   if (!l.inicio && !l.fim) return "—";

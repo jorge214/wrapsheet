@@ -526,8 +526,16 @@ describe("o que pergunta antes de escrever", () => {
     const b = aplicarRegisto(folha, foco, { tipo: "manual", inicio: "08:12", fim: "" }, ctx(agora2))!;
     expect(b.linha.fim).toBe("");
     expect(b.linha.registo).toEqual({ entradaEm: "E" });
-    // apagar as duas: a linha fica sem a chave da marca
-    const c = aplicarRegisto(folha, foco, { tipo: "manual", inicio: "", fim: "" }, ctx(agora2))!;
+    // apagar as DUAS numa folha de publicidade já não se pode (revisão de 25/11):
+    // a linha sem horas ficava "por registar" no ecrã e o motor pagava-lhe o dia
+    // inteiro — tirar um dia é na folha
+    const apagar = { tipo: "manual", inicio: "", fim: "" } as const;
+    expect(classificarRegisto(folha, foco, apagar, agora2)).toEqual({ tipo: "impedido", motivo: "apagar_na_folha" });
+    expect(aplicarRegisto(folha, foco, apagar, ctx(agora2))).toBeNull();
+    // no cinema continua a poder-se (um dia sem horas vale 0 €), e a linha fica sem a chave da marca
+    const semana = cinema("2026-11-23");
+    semana.dias[2] = { ...semana.dias[2], inicio: "08:12", fim: "19:47", registo: { entradaEm: "E", saidaEm: "S" } };
+    const c = aplicarRegisto(semana, focarData(semana, HOJE), apagar, ctx(agora2))!;
     expect(c.linha.inicio).toBe("");
     expect(c.linha.fim).toBe("");
     expect("registo" in c.linha).toBe(false);

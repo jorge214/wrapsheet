@@ -277,10 +277,23 @@ describe("os textos novos existem nas 9 línguas, com as mesmas variáveis", () 
     hoje_conf_escrever_horas: [],
     hoje_acerto_entrada_omissao: ["fim"],
     hoje_export_sem_saida: ["data"],
+    // fase 2 da revisão de 25/11 (as perguntas novas e o acerto à mão)
+    hoje_conf_saida_ontem: ["duracao", "inicio"],
+    hoje_entrada_de_ontem: ["inicio"],
+    hoje_conf_nascenca: ["data", "fim", "inicio", "novo"],
+    hoje_conf_nascenca_usar: ["novo"],
+    hoje_conf_nascenca_acrescentar: ["novo"],
+    hoje_apagar_na_folha: [],
+    hoje_conf_entrada_outro_dia: ["data", "inicio"],
+    // textos que já existiam e foram reescritos
+    hoje_acerto_hint: [],
+    hoje_guardado_local: [],
+    hoje_anulado_local: [],
   };
   const ler = (lingua: string): Record<string, unknown> =>
     JSON.parse(readFileSync(fileURLToPath(new URL(`../i18n/${lingua}.json`, import.meta.url).href), "utf8"));
-  const variaveis = (texto: string) => [...texto.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]).sort();
+  // (cada variável uma vez: um texto pode usar a mesma duas vezes)
+  const variaveis = (texto: string) => [...new Set([...texto.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))].sort();
 
   for (const lingua of LINGUAS) {
     it(lingua, () => {
@@ -302,5 +315,62 @@ describe("os textos novos existem nas 9 línguas, com as mesmas variáveis", () 
     for (const chave of ["hoje_conf_entrada_omissao", "hoje_conf_entrada_omissao_sim", "hoje_conf_escrever_horas", "hoje_acerto_entrada_omissao"]) {
       expect(ecra, chave).toContain(`tx("${chave}", "${pt[chave]}"`);
     }
+  });
+
+  it("a pergunta da linha de nascença: a ÚLTIMA frase diz que o dia que JÁ lá está ({{data}}) fica e é pago se se acrescentar o {{novo}}", () => {
+    // Dizia "se acrescentares outro dia, ESSE fica na folha e é pago" — esse
+    // apontava para o dia novo, e quem fica (e é pago) é o dia de nascença.
+    expect(ler("pt").hoje_conf_nascenca).toBe(
+      "Esta folha só tem o dia {{data}}, ainda com as horas com que nasceu ({{inicio}}–{{fim}}). Se não trabalhaste nesse dia, muda-o para {{novo}}. Se acrescentares o dia {{novo}}, o dia {{data}} continua na folha e é pago.",
+    );
+    for (const lingua of LINGUAS) {
+      const frases = String(ler(lingua).hoje_conf_nascenca).split(/(?<=\.)\s+/);
+      const ultima = frases[frases.length - 1];
+      expect(frases.length, lingua).toBe(3);
+      // o dia acrescentado vem primeiro, o que fica (o de nascença) depois
+      expect(ultima.indexOf("{{novo}}"), `${lingua}: ${ultima}`).toBeGreaterThanOrEqual(0);
+      expect(ultima.indexOf("{{data}}"), `${lingua}: ${ultima}`).toBeGreaterThan(ultima.indexOf("{{novo}}"));
+    }
+  });
+
+  it("os da fase 2 também: o ecrã leva por omissão o que está em pt.json", () => {
+    const pt = ler("pt");
+    const ecra = readFileSync(fileURLToPath(new URL("../../app/hoje.tsx", import.meta.url).href), "utf8");
+    for (const chave of [
+      "hoje_conf_saida_ontem",
+      "hoje_entrada_de_ontem",
+      "hoje_conf_nascenca",
+      "hoje_conf_nascenca_usar",
+      "hoje_conf_nascenca_acrescentar",
+      "hoje_apagar_na_folha",
+      "hoje_conf_entrada_outro_dia",
+      "hoje_acerto_hint",
+      "hoje_guardado_local",
+      "hoje_anulado_local",
+    ]) {
+      expect(ecra, chave).toContain(`tx("${chave}", "${pt[chave]}"`);
+    }
+  });
+
+  it("guardado só neste aparelho: nenhuma língua manda a pessoa enviar, nem promete o envio 'quando houver rede'", () => {
+    // O envio acontece quando a app volta a ser aberta com rede — é isso que se diz.
+    const pt = ler("pt");
+    expect(pt.hoje_guardado_local).toBe("Guardado neste aparelho. É enviado quando abrires a app com rede.");
+    expect(pt.hoje_anulado_local).toBe("Anulado neste aparelho. É enviado quando abrires a app com rede.");
+    // todas falam de ABRIR a app (a palavra de cada língua)
+    const abrir: Record<(typeof LINGUAS)[number], string> = {
+      pt: "abrires a app", "pt-BR": "abrir o app", en: "open the app", es: "abras la app", fr: "ouverture de l'app",
+      it: "apri l'app", de: "App das nächste Mal", nl: "de app opent", pl: "otworzysz aplikację",
+    };
+    for (const lingua of LINGUAS) {
+      const textos = ler(lingua);
+      for (const chave of ["hoje_guardado_local", "hoje_anulado_local"]) {
+        expect(String(textos[chave]), `${lingua}: ${chave}`).toContain(abrir[lingua]);
+      }
+    }
+  });
+
+  it("a dica do acerto à mão já não promete que um campo vazio apaga a hora", () => {
+    expect(ler("pt").hoje_acerto_hint).toBe("Só os números: 0830 fica 08:30. Fim vazio = saída por marcar.");
   });
 });

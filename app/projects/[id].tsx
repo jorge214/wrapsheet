@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import i18n from "../../src/i18n/i18n";
 import {
   Alert,
+  AppState,
   Dimensions,
   Modal,
   Platform,
@@ -55,8 +56,10 @@ import { confirmacaoDeDados, lerMarcasRapido, marcarDadosConfirmados, marcarPass
 import { editarCampoDia } from "../../src/storage/diaEdicao";
 import { novoDia } from "../../src/storage/novoDia";
 import { semRegisto } from "../../src/storage/registoMarca";
-import { notarDiaEditado } from "../../src/lib/lembrete";
-import { eCampoDeHoras } from "../../src/lib/lembreteDatas";
+import { desnotarDiaEditado, notarDiaEditado } from "../../src/lib/lembrete";
+import { avisoDaEdicaoDeHoras } from "../../src/lib/lembreteDatas";
+import { atualizarFolha } from "../../src/storage/gravarRegisto";
+import { esperaPorMaisTeclas } from "../../src/ui/envioDaFolha";
 import { avisoTurnoAbertoNoPdf } from "../../src/ui/hojeTexto";
 import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
@@ -82,6 +85,7 @@ import {
 import EditableSheet, { SHEET_W } from "../../src/ui/EditableSheet";
 import { MonthYearModal } from "../../src/ui/MonthYearModal";
 import { parseDataPT } from "../../src/export/dataPT";
+import { edicaoServeALinha } from "../../src/export/edicaoDaLinha";
 
 /* ---------- Paleta (manual, neutra) ---------- */
 const COLORS = {
@@ -272,6 +276,12 @@ export default function ProjectEditor() {
   // O perfil tal como estava ao abrir o diálogo (para a confirmação desta folha)
   const donoNoDialogoRef = useRef<Partial<DadosFolha> | null>(null);
   const [editHtml, setEditHtml] = useState(false);
+  // O mesmo, para quem decide fora do render (agendaUpload, o acordar da app)
+  const editHtmlRef = useRef(false);
+  editHtmlRef.current = editHtml;
+  // Pôr as linhas do editor aberto iguais às da folha em memória (posto a
+  // cada render mais abaixo, ao pé do pushRows; aqui para os efeitos o terem)
+  const refrescarEditorRef = useRef<() => void>(() => {});
   const [editHtmlContent, setEditHtmlContent] = useState("");
   // Outro Modal aberto neste momento (ver o fim de abrirExportacao)
   const outroModalRef = useRef(false);
@@ -313,7 +323,13 @@ export default function ProjectEditor() {
       p = await getProject(id!);
     }
     if (!p) { router.replace("/projects"); return; }
+    mostrarFolha(p);
+  }, [id]);
 
+  // Põe no ecrã uma folha LIDA do armazenamento (e fica a ser essa a cópia em
+  // que o ecrã se baseia). Síncrono: quem acabou de verificar que pode trocar a
+  // cópia do ecrã (ver porEmDiaAoAcordar) troca-a sem dar tempo a uma tecla.
+  function mostrarFolha(p: NonNullable<Awaited<ReturnType<typeof getProject>>>) {
     const aj = p.tabela.ajudas ?? { refeicao: 0, viatura: 0, material: 0, telefone: 0, perDiem: 0 };
     const dias = p.dias.map((d) => ({ jantarTrabalho: "00:00", tempoTransporteMin: 0, ...d })) as Dia[];
     const fiscalRaw = (p.fiscal as any) ?? {};
@@ -338,7 +354,7 @@ export default function ProjectEditor() {
     projectRef.current = normalized;
     baseStampRef.current = normalized.updatedAt;
     zerosSemeadosRef.current = zerosSemeados(normalized.tabela as any);
-  }, [id]);
+  }
 
   useEffect(() => {
     loadProject().catch(() => {
@@ -356,7 +372,10 @@ export default function ProjectEditor() {
   const focadoRef = useRef(true);
   useFocusEffect(useCallback(() => {
     focadoRef.current = true;
-    loadProject();
+    // Com o editor ainda aberto por cima (tocou-se no lembrete a meio da
+    // escrita e voltou-se do registo rápido), as linhas dele têm de ser as da
+    // folha relida: os índices das edições são os da lista.
+    loadProject().then(() => { if (editHtmlRef.current) refrescarEditorRef.current(); }).catch(() => {});
     return () => {
       focadoRef.current = false;
       flushUpload();
@@ -475,6 +494,8 @@ export default function ProjectEditor() {
   // sair do ecrã vai o que estiver pendente.
   const uploadTimer = useRef<any>(null);
   const uploadPending = useRef<ProjectState | null>(null);
+  // Gravações (persist) a meio neste momento
+  const gravacoesRef = useRef(0);
   const userRef = useRef(user);
   userRef.current = user;
   function flushUpload() {
@@ -488,7 +509,11 @@ export default function ProjectEditor() {
     // Sem foco (o ecrã ficou por baixo de outro — p.ex. o registo rápido — e
     // uma gravação ainda vinha a caminho): não há mais teclas por que esperar,
     // vai já. Ver o useFocusEffect lá em cima.
-    if (!focadoRef.current) { flushUpload(); return; }
+    // Só se o editor estiver FECHADO: com ele ainda aberto por cima (tocou-se
+    // no lembrete a meio da escrita) continuam a chegar teclas, e cada uma
+    // subia sozinha para a cloud — os envios em simultâneo que o atraso existe
+    // para evitar. Aí vale o atraso de sempre.
+    if (!esperaPorMaisTeclas(focadoRef.current, editHtmlRef.current)) { flushUpload(); return; }
     if (uploadTimer.current) clearTimeout(uploadTimer.current);
     uploadTimer.current = setTimeout(flushUpload, 800);
   }
@@ -576,10 +601,12 @@ export default function ProjectEditor() {
     setProject(next);
     projectRef.current = next;
     setSaveStatus("saving");
+    gravacoesRef.current++;
     try {
       // (`any`: o ProjectState de models/ e o de storage/ ainda são dois tipos)
       const guardado: any = await getProject(next.id);
       if (anterior && guardado && guardadoMaisRecente({ updatedAt: baseStampRef.current ?? anterior.updatedAt }, guardado)) {
+        const linhasNoEcra = next.dias.length;
         next = aplicarEdicaoSobre(anterior, next, guardado as ProjectState);
         if (daFolha) sheetSelfEdit.current = true;
         setProject(next);
@@ -587,6 +614,11 @@ export default function ProjectEditor() {
         // A fotografia dos zeros semeados era da cópia velha: refaz-se sobre o
         // que ficou (a versão do outro aparelho já pode ter salário)
         zerosSemeadosRef.current = zerosSemeados(next.tabela as any);
+        // A lista de dias ficou com outro tamanho (o registo rápido ou outro
+        // aparelho acrescentou ou tirou um dia): as linhas da folha aberta
+        // têm de passar a ser estas — as edições vêm com o ÍNDICE da linha, e
+        // com a lista antiga à frente a próxima ia parar ao dia errado.
+        if (next.dias.length !== linhasNoEcra) pushRows(next);
       }
       const gravado: any = await saveProject(next as any);
       baseStampRef.current = gravado.updatedAt;
@@ -594,10 +626,72 @@ export default function ProjectEditor() {
       setSaveStatus("saved");
     } catch {
       setSaveStatus("idle");
+    } finally {
+      gravacoesRef.current--;
     }
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => setSaveStatus("idle"), 1500);
   }
+
+  // A app (ou o separador) voltou à frente com este ecrã aberto. Enquanto
+  // esteve escondida, a folha pode ter mudado: o registo rápido (/hoje) noutro
+  // separador ou noutro aparelho marcou a Entrada de hoje. A folha inline do
+  // desktop ficava a mostrar a cópia SEM a linha de hoje até se sair do ecrã —
+  // e quem mexia nela mexia numa lista velha. Se o armazenamento tem uma cópia
+  // mais nova do que a do ecrã, e não há nada deste ecrã por gravar ou por
+  // enviar (aí é o persist que junta, linha a linha), recarrega-se.
+  // Primeiro olha-se para o armazenamento (outro separador do mesmo browser já
+  // lá escreveu); depois, com sessão, confronta-se esta folha com a cloud —
+  // a sincronização do acordar só corre de 30 em 30 s e ainda vem a caminho.
+  const aAcordar = useRef(false);
+  async function porEmDiaAoAcordar() {
+    if (aAcordar.current) return;
+    aAcordar.current = true;
+    try {
+      const parado = () => focadoRef.current && gravacoesRef.current === 0 && !uploadPending.current;
+      // A cópia do armazenamento, se for mais nova do que a do ecrã e o ecrã
+      // estiver parado NESTE instante (a verificação e a troca, mais abaixo,
+      // são seguidas: uma tecla não cabe no meio)
+      const maisNova = async () => {
+        const p = projectRef.current;
+        if (!p || !parado()) return null;
+        const guardado = await getProject(p.id).catch(() => null);
+        const serve = !!guardado && parado() && projectRef.current?.id === guardado.id &&
+          guardadoMaisRecente({ updatedAt: baseStampRef.current ?? projectRef.current.updatedAt }, guardado);
+        return serve ? guardado : null;
+      };
+      let nova = await maisNova();
+      const p = projectRef.current;
+      if (!nova && p && userRef.current && parado()) {
+        await atualizarFolha(userRef.current.id, p.id);
+        nova = await maisNova();
+      }
+      if (!nova) return;
+      mostrarFolha(nova);
+      // A folha inline reconstrói-se sozinha (o projeto mudou fora dela), mas
+      // só daqui a 600 ms; ela e o editor em ecrã inteiro, se estiver aberto,
+      // recebem já as linhas novas — as edições vêm com o índice da linha
+      refrescarEditorRef.current();
+    } catch {
+      /* fica com o que o ecrã tem: o persist junta na próxima edição */
+    } finally {
+      aAcordar.current = false;
+    }
+  }
+  const porEmDiaRef = useRef(porEmDiaAoAcordar);
+  porEmDiaRef.current = porEmDiaAoAcordar;
+  useEffect(() => {
+    const acordou = () => { porEmDiaRef.current(); };
+    // (na web o AppState segue a visibilidade do separador; uma janela que só
+    // perdeu e recuperou o foco — a PWA ao lado do browser — não muda de
+    // visibilidade, por isso ouve-se também o foco da janela)
+    const sub = AppState.addEventListener("change", (estado) => { if (estado === "active") acordou(); });
+    if (Platform.OS === "web") window.addEventListener("focus", acordou);
+    return () => {
+      sub.remove();
+      if (Platform.OS === "web") window.removeEventListener("focus", acordou);
+    };
+  }, []);
 
   // As duas respostas ao aviso das "horas pagas a 0 €". Leem o estado ATUAL
   // (ref) e refazem a conta: entre o aviso aparecer e o toque, a folha pode
@@ -967,6 +1061,31 @@ export default function ProjectEditor() {
     setEditHtml(true);
   }
 
+  // As LINHAS dos dias da folha aberta (o editor em ecrã inteiro e, na web, a
+  // folha inline) passam a ser as de `next`, sem recarregar a folha. Depois de
+  // acrescentar/duplicar/remover um dia no editor — e sempre que a lista de
+  // dias muda por fora dele (o persist juntou a cópia mais nova; o ecrã
+  // recarregou com o editor aberto): as edições vêm com o ÍNDICE da linha.
+  function pushRows(next: ProjectState) {
+    const pcN = calcProject(next as any);
+    const cur = getPreset(regionCode).currency;
+    const rowsHtml = pcN.formato === "cinema"
+      ? buildCinemaEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language, regionCode)
+      : buildEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language);
+    if (Platform.OS === "web") {
+      const msg = { type: "ws:setRows", html: rowsHtml };
+      editIframeRef.current?.contentWindow?.postMessage(msg, "*");
+      inlineSheetRef.current?.contentWindow?.postMessage(msg, "*");
+    } else {
+      editWebViewRef.current?.injectJavaScript(`window.__wsSetRows(${JSON.stringify(rowsHtml)}); true;`);
+    }
+    postEditCalc(next);
+  }
+  refrescarEditorRef.current = () => {
+    const p = projectRef.current;
+    if (p) pushRows(p);
+  };
+
   function handleEditMessage(ev: MessageEvent) {
     const d: any = ev.data;
     if (!d || !d.type) return;
@@ -1000,22 +1119,6 @@ export default function ProjectEditor() {
 
     // Atualiza SÓ as linhas da tabela de dias (sem recarregar a folha — mantém
     // scroll, zoom e foco). A folha troca as <tr> via window.__wsSetRows.
-    const pushRows = (next: ProjectState) => {
-      const pcN = calcProject(next as any);
-      const cur = getPreset(regionCode).currency;
-      const rowsHtml = pcN.formato === "cinema"
-        ? buildCinemaEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language, regionCode)
-        : buildEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language);
-      if (Platform.OS === "web") {
-        const msg = { type: "ws:setRows", html: rowsHtml };
-        editIframeRef.current?.contentWindow?.postMessage(msg, "*");
-        inlineSheetRef.current?.contentWindow?.postMessage(msg, "*");
-      } else {
-        editWebViewRef.current?.injectJavaScript(`window.__wsSetRows(${JSON.stringify(rowsHtml)}); true;`);
-      }
-      postEditCalc(next);
-    };
-
     if (d.type === "ws:addDay") {
       // Novo dia DO ZERO (duplicar é o outro botão): data +1 e tudo a zeros —
       // as ajudas e horas extra só entram quando forem cobradas/negociadas.
@@ -1179,6 +1282,15 @@ export default function ProjectEditor() {
           next = r;
           break;
         }
+        // A linha i ainda é a do dia que a folha tinha à frente? A lista pode
+        // ter mudado por fora (registo rápido, sync, recarga) e esta edição ser
+        // o blur do __wsSetRows, com o índice VELHO: aplicada, ia parar a outro
+        // dia. Deita-se fora e a folha recebe as linhas de agora outra vez.
+        if (!edicaoServeALinha(p.dias, Number(d.i), d.dd)) {
+          sheetSelfEdit.current = false; // não houve gravação
+          pushRows(p);
+          return;
+        }
         let val: any = d.value;
         if (d.f === "data") {
           const iso = parseDataPT(d.value);
@@ -1223,19 +1335,44 @@ export default function ProjectEditor() {
     if (d.k === "dia" && d.i != null && !Number.isNaN(Number(d.i))) {
       marcarDia(next);
       // Lembrete diário: as HORAS da linha de hoje foram mexidas — o lembrete de
-      // hoje cala-se (só os campos de horas; ver eCampoDeHoras e src/lib/lembrete.ts)
-      if (eCampoDeHoras(d.f)) notarDiaEditado(next.dias[Number(d.i)]?.data);
+      // hoje cala-se (só os campos de horas; ver eCampoDeHoras e src/lib/lembrete.ts).
+      // Menos se a linha ficou com um turno ABERTO (acertou-se a Entrada e a
+      // Saída continua por marcar): o dia vale 0 € até haver Saída e o
+      // lembrete dessa noite tem de tocar — desfaz-se o aviso, se o havia.
+      const linha = next.dias[Number(d.i)];
+      const aviso = avisoDaEdicaoDeHoras(d.f, linha);
+      if (aviso === "desnotar") desnotarDiaEditado(linha?.data);
+      else if (aviso === "notar") notarDiaEditado(linha?.data);
     }
   }
 
   // ✅ Export robusto: usa SEMPRE o estado atual em memória (ref)
   async function handleExportPDF(opts?: { orientation: "landscape" | "portrait"; fontScale?: number }) {
-    const p = projectRef.current;
+    const noEcra = projectRef.current;
 
-    if (!p) {
+    if (!noEcra) {
       Alert.alert(t("error"), t("proj_not_ready"));
       return;
     }
+
+    // O mesmo cuidado do openEditHtml: se o armazenamento tem uma cópia mais
+    // nova do que a do ecrã (o registo rápido marcou a Entrada de hoje noutro
+    // separador ou noutro aparelho, e este ecrã não deu por isso), o PDF sai
+    // dessa — senão saía sem o dia de hoje, e é com ele que se fatura. Com uma
+    // gravação deste ecrã a meio não se troca nada: a cópia do ecrã é a que
+    // está a ser gravada (e o persist junta-a à mais nova).
+    try {
+      if (gravacoesRef.current === 0) {
+        const guardado = await getProject(noEcra.id);
+        if (guardado && gravacoesRef.current === 0 && guardadoMaisRecente({ updatedAt: baseStampRef.current ?? noEcra.updatedAt }, guardado)) {
+          mostrarFolha(guardado);
+          refrescarEditorRef.current();
+        }
+      }
+    } catch {
+      /* segue com o que o ecrã tem */
+    }
+    const p = projectRef.current ?? noEcra;
 
     // Exports de PDF são ilimitados no plano gratuito (o PDF é o recibo com
     // que o técnico é pago — nunca se bloqueia).

@@ -821,7 +821,11 @@ export function getMonthName(m: number, locale: string) {
 
 export function formatDatePT(iso?: string) {
   if (!iso) return "";
-  const d = new Date(iso);
+  // "AAAA-MM-DD" é um DIA, não um instante: new Date("2026-11-25") é a meia-noite
+  // UTC, que a oeste de Greenwich (Brasil, Américas) ainda é dia 24 — a folha
+  // mostrava a véspera. Monta-se a data local a partir das partes.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
   if (isNaN(d.getTime())) return iso;
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
@@ -1637,6 +1641,21 @@ export function editorScript(s: any): string {
           else if(window.parent && window.parent!==window){ window.parent.postMessage(m,'*'); }
         }catch(e){} }
         function di(el){ var i = el.getAttribute('data-i'); return i===null? null : parseInt(i,10); }
+        // A data que ESTA folha tem na linha do campo el (DD/MM/AAAA, como
+        // está no ecrã), e que vai com cada edição de um dia (dd). As edições
+        // vão com o ÍNDICE da linha: se a app trocou entretanto a lista (o
+        // registo rápido acrescentou um dia, o sync trouxe outra cópia), o
+        // blur do __wsSetRows chegava com o índice VELHO e o valor ia parar a
+        // outro dia. Com a data, a app só aplica a edição se a linha i ainda
+        // for a deste dia. Lê-se da PRÓPRIA linha do campo (não do índice no
+        // documento, que já pode ser de outro dia); na data, a de antes de a
+        // mudar.
+        function rowDate(el){
+          if(el.classList && el.classList.contains('date')) return String(el.__orig != null ? el.__orig : (el.value || ''));
+          var tr = el.closest ? el.closest('tr') : null;
+          var x = tr && tr.querySelector('input.date');
+          return x ? String(x.value || '') : '';
+        }
         // Grava a célula que está a ser editada (o blur é que envia a edição).
         // Chamado antes de redesenhar linhas, antes de duplicar/remover/folga e
         // antes de fechar o editor: sem isto, no iPhone, o que se tinha escrito
@@ -1667,7 +1686,9 @@ export function editorScript(s: any): string {
           // blur). Postar aqui também mandava, a cada tecla, texto por formatar
           // que ia parar diretamente ao campo — era isto que corrompia o valor.
           if(el.tagName === 'INPUT') return;
-          post({ type:'ws:edit', k: el.getAttribute('data-k'), f: el.getAttribute('data-f'), i: di(el), value: el.textContent });
+          var m = { type:'ws:edit', k: el.getAttribute('data-k'), f: el.getAttribute('data-f'), i: di(el), value: el.textContent };
+          if(m.k === 'dia' && m.i !== null){ m.dd = rowDate(el); }
+          post(m);
         }, true);
         // ── Barra de dias: adicionar / duplicar / remover ──
         // Duplicar e remover atuam sobre o DIA EM FOCO: o último dia em que se
@@ -2028,7 +2049,7 @@ export function editorScript(s: any): string {
           var out = fmtTime(el.value, true);
           if(out === null){ el.value = el.__orig || ''; flashInvalid(el); return; }
           el.value = out;
-          post({ type:'ws:edit', k:'dia', f: el.getAttribute('data-f'), i: di(el), value: out });
+          post({ type:'ws:edit', k:'dia', f: el.getAttribute('data-f'), i: di(el), dd: rowDate(el), value: out });
         }, true);
         // DATA — <input> com máscara DD/MM/YYYY. As "/" são geradas pela máscara
         // (aparecem ao 3º e 5º dígito) e não se apagam: apagar dígitos repõe-nas.
@@ -2090,7 +2111,7 @@ export function editorScript(s: any): string {
           if(!ok){ el.value = el.__orig || ''; if(dg.length) flashInvalid(el); return; }
           var out = fmtDate(dg);
           el.value = out;
-          post({ type:'ws:edit', k:'dia', f:'data', i: di(el), value: out });
+          post({ type:'ws:edit', k:'dia', f:'data', i: di(el), dd: rowDate(el), value: out });
           updateLabels(); // a data nova passa logo para o rótulo da barra
         }, true);
         function applyCalc(d){

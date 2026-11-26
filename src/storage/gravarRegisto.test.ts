@@ -44,7 +44,7 @@ vi.mock("../lib/lembrete", () => ({
 }));
 vi.mock("./primeirosPassos", () => ({ marcarPasso: async (...a: unknown[]) => { h.marcados.push(a); } }));
 
-const { archiveProject, getProject, saveProject } = await import("./projects");
+const { archiveProject, carimboNovo: carimboNovoReal, getProject, saveProject } = await import("./projects");
 const { anularRegisto, atualizarFolha, carregarHoje, gravarRegisto, guardarEscolha, lerEscolha, PRAZO_ENVIO_MS } = await import("./gravarRegisto");
 const { focarData, focarLinha, refDoFoco } = await import("./registoHoje");
 const { HORAS_EXEMPLO } = await import("./exemploMarca");
@@ -106,7 +106,8 @@ describe("gravar uma Entrada", () => {
     });
 
     expect(h.passos).toEqual(["pull", "aoGuardar", "envio"]);
-    expect(pedidoPull).toEqual([UID, "p1", { timeoutMs: 3000, seMaisVelhaQueMs: 30000 }]);
+    // (revisão de 25/11: antes de ESCREVER o prazo é o curto, e não se insiste num pedido que acabou de falhar)
+    expect(pedidoPull).toEqual([UID, "p1", { timeoutMs: 1200, seMaisVelhaQueMs: 30000, seNaoFalhouHaMenosDeMs: 30000 }]);
     expect(r.estado).toBe("enviado");
     if (r.estado !== "enviado") return;
     expect(r.indice).toBe(1);
@@ -606,6 +607,9 @@ describe("Anular e o lembrete diário", () => {
     const ecra = await comFolha(folha("p1", [linha(HOJE, "08:00", "18:00")]));
     const r = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "entrada" }, userId: UID, agora: em(2026, 11, 25, 8, 12) });
     if (r.estado !== "enviado") throw new Error("devia gravar");
+    // (revisão de 25/11: a própria Entrada, que deixa o dia aberto, desfaz o aviso que houvesse — ver mais abaixo)
+    expect(h.desnotados).toEqual([HOJE]);
+    h.desnotados.length = 0;
     expect((await anularRegisto({ anulacao: r.anular, userId: UID })).estado).toBe("enviado");
     expect(h.notados).toEqual([]);
     expect(h.desnotados).toEqual([]);
@@ -655,5 +659,267 @@ describe("Anular e o lembrete diário", () => {
     await saveProject({ ...r.projeto, dias: [{ ...r.projeto.dias[0], fim: "20:30" }] });
     expect(await anularRegisto({ anulacao: r.anular, userId: UID })).toMatchObject({ estado: "alterado", motivo: "ja_nao_esta_igual" });
     expect(h.desnotados).toEqual([]);
+  });
+});
+
+/* ───────────────────────── Revisão de 25/11/2026 ───────────────────────── */
+
+describe("a folha só tem a linha com que nasceu, de outro dia: a gravação exige a ESCOLHA", () => {
+  const as0812 = em(2026, 11, 25, 8, 12);
+  // A folha foi criada ontem: nasceu com UMA linha, 24/11 08:00–18:00
+  const nascida = () => comFolha(folha("p1", [linha(ONTEM, "08:00", "18:00")]));
+
+  it("sem a pergunta respondida é 'recusado' e nada muda; só o 'sim', sem dizer qual das duas, também não chega", async () => {
+    const ecra = await nascida();
+    const ref = refDoFoco(ecra, focarData(ecra, HOJE))!;
+    const antes = mem.get(ITEM + "p1");
+
+    const r = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "entrada" }, userId: UID, agora: as0812 });
+    expect(r.estado).toBe("recusado");
+    if (r.estado !== "recusado") return;
+    expect(r.necessidade).toEqual({
+      tipo: "confirmar", criaLinha: true, confirmacoes: [{ tipo: "linha_de_nascenca", data: ONTEM, inicio: "08:00", fim: "18:00" }],
+    });
+    // confirmada como as outras, mas sem a escolha: não se adivinha
+    const r2 = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "entrada" }, userId: UID, agora: as0812, confirmadas: ["linha_de_nascenca"] });
+    expect(r2.estado).toBe("recusado");
+    // a escolha sem a pergunta confirmada também não
+    const r3 = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "entrada" }, userId: UID, agora: as0812, linhaDeNascenca: "usar" });
+    expect(r3.estado).toBe("recusado");
+    expect(mem.get(ITEM + "p1")).toBe(antes); // nem um byte
+    expect(h.passos.filter((p) => p === "envio")).toEqual([]);
+  });
+
+  it("'usar esse dia': a linha de nascença passa a ser a de hoje, com a Entrada — a folha fica com um dia só", async () => {
+    const ecra = await nascida();
+    const r = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "entrada" }, userId: UID, agora: as0812,
+      confirmadas: ["linha_de_nascenca"], linhaDeNascenca: "usar",
+    });
+    expect(r.estado).toBe("enviado");
+    if (r.estado !== "enviado") return;
+    expect(r.criada).toBe(false);
+    expect(r.indice).toBe(0);
+    const guardado = JSON.parse(mem.get(ITEM + "p1")!);
+    expect(guardado.dias).toHaveLength(1);
+    expect(guardado.dias[0]).toEqual({ ...ecra.dias[0], data: HOJE, inicio: "08:12", fim: "", registo: { entradaEm: as0812.toISOString() } });
+
+    // o Anular repõe a linha como nasceu, com a data dela
+    const a = await anularRegisto({ anulacao: r.anular, userId: UID });
+    expect(a.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias).toEqual(ecra.dias);
+  });
+
+  it("'acrescentar outro dia': cria a linha de hoje e a de nascença fica como estava", async () => {
+    const ecra = await nascida();
+    const r = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "entrada" }, userId: UID, agora: as0812,
+      confirmadas: ["linha_de_nascenca"], linhaDeNascenca: "acrescentar",
+    });
+    expect(r.estado).toBe("enviado");
+    if (r.estado !== "enviado") return;
+    expect(r.criada).toBe(true);
+    const guardado = JSON.parse(mem.get(ITEM + "p1")!);
+    expect(guardado.dias.map((d: any) => [d.data, d.inicio, d.fim])).toEqual([[ONTEM, "08:00", "18:00"], [HOJE, "08:12", ""]]);
+    expect(guardado.dias[0]).toEqual(ecra.dias[0]);
+
+    // com duas linhas a pergunta nunca mais aparece: o dia seguinte grava com um toque
+    const depois = (await getProject("p1"))!;
+    const amanha = em(2026, 11, 26, 8, 5);
+    const r2 = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(depois, focarData(depois, "2026-11-26"))!, acao: { tipo: "entrada" }, userId: UID, agora: amanha });
+    expect(r2.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias).toHaveLength(3);
+  });
+
+  it("a escolha 'usar' numa folha que entretanto ganhou outra linha já não muda a data de ninguém: cria a de hoje", async () => {
+    const ecra = await nascida();
+    const ref = refDoFoco(ecra, focarData(ecra, HOJE))!;
+    // entretanto, na folha, acrescentaram o dia 23
+    await saveProject({ ...ecra, dias: [linha("2026-11-23", "08:00", "18:00"), ...ecra.dias] } as any);
+    const r = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "entrada" }, userId: UID, agora: as0812, confirmadas: ["linha_de_nascenca"], linhaDeNascenca: "usar" });
+    expect(r.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias.map((d: any) => d.data)).toEqual(["2026-11-23", ONTEM, HOJE]);
+  });
+});
+
+describe("'Saída agora' de manhã numa linha de ontem: só com a pergunta respondida", () => {
+  it("Entrada ontem às 13:00, hoje às 08:00: 'recusado' sem a confirmação (nada escrito); escrever a hora passa sem ela", async () => {
+    const ecra = await comFolha(folha("p1", [linha(ONTEM, "13:00", "", { registo: { entradaEm: "E" } })]));
+    const ref = refDoFoco(ecra, focarData(ecra, ONTEM))!;
+    const as0800 = em(2026, 11, 25, 8, 0);
+    const antes = mem.get(ITEM + "p1");
+
+    const r = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "saida" }, userId: UID, agora: as0800 });
+    expect(r.estado).toBe("recusado");
+    if (r.estado !== "recusado") return;
+    // 13:00 → 08:00 do dia seguinte = 11 h + 8 h = 19 h = 1140 min
+    expect(r.necessidade).toEqual({
+      tipo: "confirmar", criaLinha: false, confirmacoes: [{ tipo: "saida_de_ontem", data: ONTEM, inicio: "13:00", minutos: 1140 }],
+    });
+    expect(mem.get(ITEM + "p1")).toBe(antes);
+    expect(h.notados).toEqual([]);
+
+    // a outra saída da pergunta: escrever a hora a que se saiu ontem (o acerto à mão passa sem ela)
+    const m = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "manual", inicio: "13:00", fim: "21:30" }, userId: UID, agora: as0800 });
+    expect(m.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0]).toMatchObject({ inicio: "13:00", fim: "21:30" });
+  });
+
+  it("confirmada, grava a hora de agora", async () => {
+    const ecra = await comFolha(folha("p1", [linha(ONTEM, "19:00", "", { registo: { entradaEm: "E" } })]));
+    const r = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, ONTEM))!, acao: { tipo: "saida" }, userId: UID, agora: em(2026, 11, 25, 7, 0), confirmadas: ["saida_de_ontem"],
+    });
+    expect(r.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0]).toMatchObject({ data: ONTEM, inicio: "19:00", fim: "07:00" });
+  });
+
+  it("antes das 06:00 (a noite de rodagem a acabar) continua a ser um toque", async () => {
+    const ecra = await comFolha(folha("p1", [linha(ONTEM, "19:00", "", { registo: { entradaEm: "E" } })]));
+    const r = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, ONTEM))!, acao: { tipo: "saida" }, userId: UID, agora: em(2026, 11, 25, 5, 30) });
+    expect(r.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0].fim).toBe("05:30");
+  });
+
+  it("mudar à mão a Entrada marcada de ontem: só com a confirmação", async () => {
+    const ecra = await comFolha(folha("p1", [linha(ONTEM, "13:00", "", { registo: { entradaEm: "E" } })]));
+    const ref = refDoFoco(ecra, focarData(ecra, ONTEM))!;
+    const acao = { tipo: "manual", inicio: "08:00", fim: "" } as const;
+    const r = await gravarRegisto({ projetoId: "p1", ref, acao, userId: UID, agora: em(2026, 11, 25, 8, 0) });
+    expect(r).toMatchObject({ estado: "recusado", necessidade: { tipo: "confirmar", confirmacoes: [{ tipo: "entrada_ja_marcada", inicio: "13:00", fim: "" }] } });
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0].inicio).toBe("13:00");
+    const r2 = await gravarRegisto({ projetoId: "p1", ref, acao, userId: UID, agora: em(2026, 11, 25, 8, 0), confirmadas: ["entrada_ja_marcada"] });
+    expect(r2.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0].inicio).toBe("08:00");
+  });
+});
+
+describe("apagar as duas horas de um dia de publicidade", () => {
+  it("'recusado' (para tirar o dia, remove-se na folha) e nada muda; apagar só a Saída grava", async () => {
+    const ecra = await comFolha(folha("p1", [linha(HOJE, "08:12", "19:47", { registo: { entradaEm: "E", saidaEm: "S" } })]));
+    const ref = refDoFoco(ecra, focarData(ecra, HOJE))!;
+    const antes = mem.get(ITEM + "p1");
+    const agora = em(2026, 11, 25, 21, 0);
+    const r = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "manual", inicio: "", fim: "" }, userId: UID, agora });
+    expect(r).toMatchObject({ estado: "recusado", necessidade: { tipo: "impedido", motivo: "apagar_na_folha" } });
+    expect(mem.get(ITEM + "p1")).toBe(antes);
+    const r2 = await gravarRegisto({ projetoId: "p1", ref, acao: { tipo: "manual", inicio: "08:12", fim: "" }, userId: UID, agora });
+    expect(r2.estado).toBe("enviado");
+    expect(JSON.parse(mem.get(ITEM + "p1")!).dias[0]).toMatchObject({ inicio: "08:12", fim: "" });
+  });
+});
+
+describe("o lembrete diário segue o que ficou escrito", () => {
+  it("a Saída marcada por engano e depois apagada no acerto à mão: o dia volta a estar aberto e o lembrete é desavisado", async () => {
+    const ecra = await comFolha(folha("p1", [linha(HOJE, "08:12", "", { registo: { entradaEm: "E" } })]));
+    const s = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "saida" }, userId: UID, agora: em(2026, 11, 25, 12, 0) });
+    if (s.estado !== "enviado") throw new Error("devia gravar");
+    expect(h.notados).toEqual([HOJE]); // completo: o lembrete de hoje cala-se
+    expect(h.desnotados).toEqual([]);
+
+    // mais tarde (o "Anular" já passou): apaga-se a Saída à mão
+    const r = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(s.projeto, focarData(s.projeto, HOJE))!, acao: { tipo: "manual", inicio: "08:12", fim: "" }, userId: UID, agora: em(2026, 11, 25, 12, 30),
+    });
+    if (r.estado !== "enviado") throw new Error("devia gravar");
+    expect(r.linha).toMatchObject({ inicio: "08:12", fim: "" });
+    expect(h.desnotados).toEqual([HOJE]); // aberto outra vez: o lembrete desta noite volta
+    expect(h.notados).toEqual([HOJE]); // (não voltou a ser avisado)
+  });
+
+  it("o caminho contrário: aberto → completo avisa o lembrete; acertar um dia já completo continua avisado", async () => {
+    const ecra = await comFolha(folha("p1", [linha(HOJE, "08:12", "", { registo: { entradaEm: "E" } })]));
+    const r = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "manual", inicio: "08:12", fim: "19:30" }, userId: UID, agora: em(2026, 11, 25, 20, 0),
+    });
+    if (r.estado !== "enviado") throw new Error("devia gravar");
+    expect(h.notados).toEqual([HOJE]);
+    const r2 = await gravarRegisto({
+      projetoId: "p1", ref: refDoFoco(r.projeto, focarData(r.projeto, HOJE))!, acao: { tipo: "manual", inicio: "08:00", fim: "19:30" }, userId: UID, agora: em(2026, 11, 25, 20, 5),
+    });
+    expect(r2.estado).toBe("enviado");
+    expect(h.notados).toEqual([HOJE, HOJE]);
+    expect(h.desnotados).toEqual([]);
+  });
+
+  it("o que não escreveu nada ('recusado') não mexe no lembrete", async () => {
+    const ecra = await comFolha(folha("p1", [linha(HOJE, "09:00", "20:00")]));
+    const r = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "entrada" }, userId: UID, agora: em(2026, 11, 25, 8, 12) });
+    expect(r.estado).toBe("recusado");
+    expect(h.notados).toEqual([]);
+    expect(h.desnotados).toEqual([]);
+  });
+});
+
+describe("o carimbo de uma gravação nunca fica atrás do da cópia em que assenta", () => {
+  it("carimboNovo: a hora de agora; com a base no futuro, a base + 1 ms (+ o acaso); uma base que não é data não conta", () => {
+    const agora = new Date("2026-11-25T08:12:00.000Z");
+    // (acaso a 0: o salto ao acaso fica de fora; ver o teste a seguir)
+    const carimboNovo = (b: unknown, a: Date) => carimboNovoReal(b, a, () => 0);
+    expect(carimboNovo("2026-11-24T18:00:00.000Z", agora)).toBe("2026-11-25T08:12:00.000Z");
+    expect(carimboNovo(undefined, agora)).toBe("2026-11-25T08:12:00.000Z");
+    expect(carimboNovo("", agora)).toBe("2026-11-25T08:12:00.000Z");
+    expect(carimboNovo("lixo", agora)).toBe("2026-11-25T08:12:00.000Z");
+    expect(carimboNovo(NaN, agora)).toBe("2026-11-25T08:12:00.000Z");
+    expect(carimboNovo(Infinity, agora)).toBe("2026-11-25T08:12:00.000Z");
+    // o relógio do outro aparelho anda 2 minutos adiantado
+    expect(carimboNovo("2026-11-25T08:14:00.000Z", agora)).toBe("2026-11-25T08:14:00.001Z");
+    // no mesmo milissegundo também tem de ser MAIS novo
+    expect(carimboNovo("2026-11-25T08:12:00.000Z", agora)).toBe("2026-11-25T08:12:00.001Z");
+    // o tipo antigo de models/ guarda o carimbo em número
+    expect(carimboNovo(Date.parse("2026-11-25T08:14:00.000Z"), agora)).toBe("2026-11-25T08:14:00.001Z");
+  });
+
+  it("carimboNovo: dois aparelhos por cima da MESMA cópia do futuro não dão o mesmo carimbo (carimbos iguais = 'em dia' para o sync)", () => {
+    const agora = new Date("2026-11-25T08:12:00.000Z");
+    const base = "2026-11-25T08:14:00.000Z";
+    const b = Date.parse(base);
+    // o salto vai de +1 ms (acaso 0) a +1000 ms (acaso quase 1), sempre MAIOR do que a base
+    expect(carimboNovoReal(base, agora, () => 0)).toBe("2026-11-25T08:14:00.001Z");
+    expect(carimboNovoReal(base, agora, () => 0.5)).toBe("2026-11-25T08:14:00.501Z");
+    expect(carimboNovoReal(base, agora, () => 0.9999999)).toBe("2026-11-25T08:14:01.000Z");
+    // um acaso fora do intervalo não passa dos limites
+    expect(carimboNovoReal(base, agora, () => 7)).toBe("2026-11-25T08:14:01.000Z");
+    expect(carimboNovoReal(base, agora, () => -3)).toBe("2026-11-25T08:14:00.001Z");
+    expect(carimboNovoReal(base, agora, () => NaN)).toBe("2026-11-25T08:14:00.001Z");
+    // com o acaso a sério: sempre depois da base, no máximo 1 s depois, e não sempre igual
+    const vistos = new Set<number>();
+    for (let k = 0; k < 50; k++) {
+      const t = Date.parse(carimboNovoReal(base, agora));
+      expect(t).toBeGreaterThan(b);
+      expect(t).toBeLessThanOrEqual(b + 1000);
+      vistos.add(t);
+    }
+    expect(vistos.size).toBeGreaterThan(1);
+    // sem base no futuro, nada de acaso: a hora de agora
+    expect(carimboNovoReal("2026-11-24T18:00:00.000Z", agora, () => 0.5)).toBe("2026-11-25T08:12:00.000Z");
+  });
+
+  it("a folha veio do outro aparelho com um carimbo 2 minutos no futuro: a Entrada marcada por cima fica carimbada DEPOIS dele", async () => {
+    const doFuturo = new Date(Date.now() + 120_000).toISOString();
+    const ecra = await comFolha(folha("p1", [linha(HOJE, "08:00", "18:00")], { updatedAt: doFuturo }));
+    let enviada: any = null;
+    h.envio = async (_uid, p) => { enviada = p; return true; };
+    const r = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(ecra, focarData(ecra, HOJE))!, acao: { tipo: "entrada" }, userId: UID, agora: em(2026, 11, 25, 8, 12) });
+    if (r.estado !== "enviado") throw new Error("devia gravar");
+    // base + 1 ms (+ até 999 ms ao acaso): mais novo do que a cópia do outro
+    // aparelho, que por isso não volta a subir por cima
+    const t1 = Date.parse(r.projeto.updatedAt);
+    expect(t1).toBeGreaterThan(Date.parse(doFuturo));
+    expect(t1).toBeLessThanOrEqual(Date.parse(doFuturo) + 1000);
+    expect(enviada.updatedAt).toBe(r.projeto.updatedAt);
+    expect(JSON.parse(mem.get(ITEM + "p1")!).updatedAt).toBe(r.projeto.updatedAt);
+    // e a gravação seguinte continua a andar para a frente
+    const r2 = await gravarRegisto({ projetoId: "p1", ref: refDoFoco(r.projeto, focarData(r.projeto, HOJE))!, acao: { tipo: "saida" }, userId: UID, agora: em(2026, 11, 25, 19, 0) });
+    if (r2.estado !== "enviado") throw new Error("devia gravar");
+    const t2 = Date.parse(r2.projeto.updatedAt);
+    expect(t2).toBeGreaterThan(t1);
+    expect(t2).toBeLessThanOrEqual(t1 + 1000);
+  });
+
+  it("o que vem da cloud (keepTimestamp) fica com o carimbo DELA, como sempre", async () => {
+    const doFuturo = new Date(Date.now() + 120_000).toISOString();
+    const g = await saveProject(folha("p1", [linha(HOJE, "08:00", "18:00")], { updatedAt: doFuturo }) as any, { keepTimestamp: true });
+    expect(g.updatedAt).toBe(doFuturo);
   });
 });

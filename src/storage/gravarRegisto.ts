@@ -10,19 +10,27 @@
 // cópia velha apagava o que outro aparelho tinha feito à folha. Por isso:
 //
 //   1. com sessão, e se a folha não foi confrontada com a cloud há menos de
-//      ~30 s, traz-se a cópia da cloud (prazo de ~3 s — marcar a hora nunca
-//      fica à espera da rede);
+//      ~30 s, traz-se a cópia da cloud. Marcar a hora nunca fica à espera da
+//      rede: o prazo é curto (~1,2 s — o ecrã já a trouxe ao abrir, ao voltar
+//      e ao mudar de folha, com o prazo de ~3 s) e um pedido que falhou ou
+//      passou do prazo não se repete durante ~30 s. Com a rede má, cada toque
+//      esperava o prazo inteiro antes de gravar NESTE aparelho — e a app
+//      fechada nesse intervalo perdia a Entrada;
 //   2. lê-se a folha do armazenamento;
 //   3. procura-se a linha que o ecrã MOSTROU (índice + impressão; senão a
 //      única com essa data). Mudou ou é ambígua → não se escreve NADA
 //      ("alterado") e o ecrã recarrega;
 //   4. volta-se a classificar a escrita sobre a folha lida (necessidadeDoRegisto):
-//      o que pede pergunta só passa com a pergunta respondida ("recusado" sem ela);
+//      o que pede pergunta só passa com a pergunta respondida ("recusado" sem
+//      ela) — e a da linha de nascença, que tem duas respostas, só com a
+//      escolha feita (PedidoRegisto.linhaDeNascenca);
 //   5. grava-se (saveProject carimba e mexe no índice);
 //   6. envia-se JÁ para a cloud a cópia carimbada, e fica-se a saber se chegou;
 //   7. o lembrete diário só é avisado se o dia ficou com início E fim — um dia
-//      só com Entrada tem de continuar a receber o lembrete à noite (e o
-//      "Anular" dessa escrita desfaz o aviso: anulacaoReabreDia);
+//      só com Entrada tem de continuar a receber o lembrete à noite. Uma
+//      escrita que deixa o dia ABERTO desfaz o aviso que houvesse (a Saída
+//      marcada por engano e depois apagada no acerto à mão), e o "Anular" de
+//      uma escrita que o tinha completado também (anulacaoReabreDia);
 //   8. marca-se o passo "registar um dia" dos primeiros passos, como o editor.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18n from "../i18n/i18n";
@@ -49,17 +57,27 @@ import {
   folhasCandidatas,
   localizarLinha,
   necessidadeDoRegisto,
+  perguntasEmFalta,
   type AcaoRegisto,
   type AlvoHoje,
   type Anulacao,
   type EscolhaFolha,
+  type EscolhaNascenca,
   type Necessidade,
   type RefLinha,
   type TipoConfirmacao,
 } from "./registoHoje";
 
-/** Quanto se espera pela cópia da cloud antes de escrever. */
+/** Quanto se espera pela cópia da cloud ao abrir o ecrã, ao voltar a ele e ao mudar de folha (atualizarFolha). */
 export const PRAZO_PULL_MS = 3000;
+/**
+ * Quanto se espera por ela antes de ESCREVER: bem menos. Enquanto se espera, o
+ * toque ainda não está gravado em lado nenhum, e o ecrã já a pediu com o prazo
+ * de cima — aqui é só a última olhadela.
+ */
+export const PRAZO_PULL_ESCRITA_MS = 1200;
+/** Depois de um pedido da folha que falhou (ou passou do prazo), a escrita não volta a pedi-la durante isto. */
+export const PAUSA_APOS_FALHA_MS = 30_000;
 /** Uma folha confrontada com a cloud há menos disto não se volta a pedir. */
 export const IDADE_PULL_MS = 30_000;
 /** Quanto se espera pela resposta do envio antes de dizer "guardado neste aparelho". */
@@ -120,7 +138,7 @@ export type Guardado = {
 export type ResultadoRegisto =
   /** Gravado e na cloud ("Guardado") */
   | ({ estado: "enviado" } & Guardado)
-  /** Gravado só neste aparelho ("Guardado neste aparelho. Envia quando houver rede.") */
+  /** Gravado só neste aparelho ("Guardado neste aparelho. É enviado quando abrires a app com rede.") */
   | ({ estado: "local" } & Guardado)
   /** NADA foi escrito: a folha mudou entretanto. `projeto` = a folha atual, para o ecrã recarregar. */
   | { estado: "alterado"; motivo: MotivoAlterado; projeto: ProjectState | null }
@@ -136,6 +154,14 @@ export type PedidoRegisto = {
   acao: AcaoRegisto;
   /** As perguntas de necessidadeDoRegisto a que a pessoa disse que sim */
   confirmadas?: readonly TipoConfirmacao[];
+  /**
+   * A resposta à pergunta "linha_de_nascenca", que tem duas: "usar" (a linha
+   * com que a folha nasceu passa a ser a deste dia) ou "acrescentar" (cria-se
+   * a linha nova e a de nascença fica). A pergunta só conta como respondida
+   * com "linha_de_nascenca" em `confirmadas` E esta escolha feita. Fora dessa
+   * pergunta não faz nada.
+   */
+  linhaDeNascenca?: EscolhaNascenca;
   /** A conta com sessão. Sem ela não se fala com a cloud (fica "local"). */
   userId?: string | null;
   /** O instante do TOQUE (por omissão, o da chamada): é a hora que se escreve, mesmo que a cloud demore */
@@ -169,9 +195,15 @@ async function escreverFolha<X>(
   mexe: (p: ProjectState) => Mexida<X>,
   aoGuardar?: (gravado: ProjectState, extra: X) => void
 ): Promise<Escrito<X>> {
-  // 1. A cópia da cloud primeiro (fora da secção exclusiva: é rede)
+  // 1. A cópia da cloud primeiro (fora da secção exclusiva: é rede). Prazo
+  // curto, e sem insistir num pedido que acabou de falhar: até isto acabar, o
+  // toque não está gravado em lado nenhum.
   if (userId) {
-    await pullProjectFromCloud(userId, projetoId, { timeoutMs: PRAZO_PULL_MS, seMaisVelhaQueMs: IDADE_PULL_MS }).catch(() => "falhou");
+    await pullProjectFromCloud(userId, projetoId, {
+      timeoutMs: PRAZO_PULL_ESCRITA_MS,
+      seMaisVelhaQueMs: IDADE_PULL_MS,
+      seNaoFalhouHaMenosDeMs: PAUSA_APOS_FALHA_MS,
+    }).catch(() => "falhou");
   }
 
   // 2–5. Ler, mexer e gravar sem que o download da sincronização se meta a meio
@@ -237,11 +269,12 @@ export function gravarRegisto(pedido: PedidoRegisto): Promise<ResultadoRegisto> 
           if (onde.estado !== "ok") return { ok: false, resultado: { estado: "alterado", motivo: onde.motivo, projeto: p } };
           // 4. O que esta escrita precisa, visto na folha de AGORA
           const nec = necessidadeDoRegisto(p, onde.foco, pedido.acao, agora);
-          const falta = nec.tipo === "confirmar" && nec.confirmacoes.some((c) => !confirmadas.has(c.tipo));
+          // (a da linha de nascença tem duas respostas: sem a escolha não está respondida)
+          const falta = perguntasEmFalta(nec, confirmadas, pedido.linhaDeNascenca).length > 0;
           if (nec.tipo === "impedido" || nec.tipo === "pedir_hora" || falta) {
             return { ok: false, resultado: { estado: "recusado", necessidade: nec, projeto: p } };
           }
-          const e = aplicarRegisto(p, onde.foco, pedido.acao, { agora, descricao, regiaoPT });
+          const e = aplicarRegisto(p, onde.foco, pedido.acao, { agora, descricao, regiaoPT, linhaDeNascenca: pedido.linhaDeNascenca });
           if (!e) return { ok: false, resultado: { estado: "recusado", necessidade: nec, projeto: p } };
           return { ok: true, projeto: e.projeto, extra: { indice: e.indice, linha: e.linha, criada: e.criada, anular: e.anular } };
         },
@@ -249,10 +282,14 @@ export function gravarRegisto(pedido: PedidoRegisto): Promise<ResultadoRegisto> 
       );
       if (!r.ok) return r.resultado;
 
-      // 7. Só um dia com início E fim cala o lembrete de hoje
-      if (r.extra.linha.inicio && r.extra.linha.fim) {
-        try { notarDiaEditado(r.extra.linha.data); } catch { /* o lembrete nunca estraga a gravação */ }
-      }
+      // 7. Só um dia com início E fim cala o lembrete de hoje. O que fica
+      // ABERTO (ou sem horas) desfaz o aviso, se o havia: a Saída marcada por
+      // engano e apagada depois no acerto à mão deixava o dia a valer 0 e sem
+      // lembrete nessa noite. (Desfazer um aviso que não existe não faz nada.)
+      try {
+        if (r.extra.linha.inicio && r.extra.linha.fim) notarDiaEditado(r.extra.linha.data);
+        else desnotarDiaEditado(r.extra.linha.data);
+      } catch { /* o lembrete nunca estraga a gravação */ }
       // 8. Primeiros passos: o 1.º dia registado numa folha sua
       if (pedido.userId) Promise.resolve().then(() => marcarPasso(pedido.userId as string, "dia")).catch(() => {});
 

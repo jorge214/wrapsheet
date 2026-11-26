@@ -214,6 +214,23 @@ export function lembretesAgendar(
 export const CAMPOS_DE_HORAS = ["inicio", "fim", "refeicaoTrabalho"] as const;
 export const eCampoDeHoras = (f: unknown) => (CAMPOS_DE_HORAS as readonly unknown[]).includes(f);
 
+/**
+ * O que a edição de um campo de uma linha de dia, no editor da folha, diz ao
+ * lembrete — `linha` é a linha como FICOU:
+ *   • "notar": o dia conta como preenchido (o lembrete dele cala-se);
+ *   • "desnotar": a linha ficou com um turno ABERTO (início sem fim) — acertar
+ *     a Entrada de um dia que ainda não tem Saída não é preencher o dia: vale
+ *     0 € até haver Saída, e o lembrete dessa noite tem de continuar a tocar;
+ *   • null: o campo não é de horas, não diz nada.
+ */
+export function avisoDaEdicaoDeHoras(
+  campo: unknown,
+  linha: { inicio?: string; fim?: string } | null | undefined
+): "notar" | "desnotar" | null {
+  if (!eCampoDeHoras(campo)) return null;
+  return linha?.inicio && !linha.fim ? "desnotar" : "notar";
+}
+
 /** O instante (ms) que vai no fim do identificador ("…@1795201800000"), ou null. */
 export function instanteDoId(id: unknown): number | null {
   if (!eDoLembrete(id)) return null;
