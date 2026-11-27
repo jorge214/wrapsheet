@@ -18,11 +18,14 @@ function parseTimeToMinutes(hhmm: string): number {
 
 /**
  * Fix #11: mirrors engine.ts HT_min calculation exactly.
- * Meals worked during a break (<1h) and transport are ADDED to the wall-clock span,
+ * Meals worked during a break (up to 1h each) and transport are ADDED to the wall-clock span,
  * matching what the project editor shows per day.
  */
 function computeDayMinutes(dia: Dia): number {
   if (dia.diaSemTrabalho) return 0;
+  // Entrada sem saída (turno aberto): 0 horas, como no motor — o fim vazio
+  // não é meia-noite.
+  if (dia.inicio && !dia.fim) return 0;
 
   const inicio = parseTimeToMinutes(dia.inicio);
   const fim = parseTimeToMinutes(dia.fim);
@@ -30,9 +33,9 @@ function computeDayMinutes(dia: Dia): number {
   if (total < 0) total += 24 * 60; // overnight shift
   if (total <= 0) return 0;
 
-  // Cap meals at 59 min each (matching engine behaviour)
-  const refeicao  = Math.min(parseTimeToMinutes(dia.refeicaoTrabalho), 59);
-  const jantar    = Math.min(parseTimeToMinutes(dia.jantarTrabalho),   59);
+  // Cap meals at 60 min each (matching engine behaviour)
+  const refeicao  = Math.min(parseTimeToMinutes(dia.refeicaoTrabalho), 60);
+  const jantar    = Math.min(parseTimeToMinutes(dia.jantarTrabalho),   60);
   const transporte = Math.max(0, Math.round(dia.tempoTransporteMin || 0));
 
   return total + refeicao + jantar + transporte;

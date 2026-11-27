@@ -105,6 +105,13 @@ export function diaComHoras(dia: Dia): boolean {
   return hmToMinutes(dia.inicio) !== hmToMinutes(dia.fim);
 }
 
+/** Turno ABERTO: a entrada está marcada e a saída ainda não (registo rápido).
+ *  Uma folga nunca conta como turno aberto aqui — sem horas completas é
+ *  descanso, e é o ramo da folga que a trata. */
+export function turnoAberto(dia: Dia): boolean {
+  return !!dia.inicio && !dia.fim;
+}
+
 export type CalcDayOpts = {
   /** Descanso do dia calculado fora (cinema: fim → meia-noite, 24h nas
    *  folgas…). Substitui o HD_min interno; a recuperação DIÁRIA continua a
@@ -132,6 +139,13 @@ export function calcDay(dia: Dia, prox: Dia | undefined, tabela: Tabela, opts?: 
       descanso: true,
     };
   }
+
+  // Entrada marcada, saída por marcar: o dia vale 0 até haver saída (regra do
+  // registo rápido, 24/11/2026). Sem isto o fim vazio lia-se como 00:00 do dia
+  // seguinte e o dia "pagava" salário e horas extra até à meia-noite — 364 €
+  // em vez de 220 € numa entrada às 08:12. O PDF nunca sai neste estado (a
+  // exportação recusa um dia sem hora de fim); isto acerta os totais da app.
+  if (turnoAberto(dia)) return { ...ZERO_DAY };
 
   // Fix #6/#10: defaults — H_dia=11 matches industry standard (salarioDia is the day rate
   // for an 11-hour day); descanso_min is in HOURS (field name is misleading), default 11h
@@ -167,8 +181,11 @@ export function calcDay(dia: Dia, prox: Dia | undefined, tabela: Tabela, opts?: 
 
   const ini = hmToMinutes(dia.inicio);
   const fim = hmToMinutes(dia.fim);
-  const refeicaoMin   = Math.min(hmToMinutes(dia.refeicaoTrabalho), 59);
-  const jantarMin     = Math.min(hmToMinutes(dia.jantarTrabalho), 59);
+  // Refeição e jantar em trabalho contam até 1 hora cada (01:00 = 60 min: o
+  // total mostra 13:00 e não 12:59). O teto fica: há quem escreva a HORA do
+  // almoço (12:30, 13:00) neste campo, e sem ele o dia ganhava 12 horas.
+  const refeicaoMin   = Math.min(hmToMinutes(dia.refeicaoTrabalho), 60);
+  const jantarMin     = Math.min(hmToMinutes(dia.jantarTrabalho), 60);
   const transporteMin = Math.max(0, Math.round(dia.tempoTransporteMin || 0));
 
   // Overnight shift support: if fim < ini, add 24h

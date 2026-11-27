@@ -155,16 +155,35 @@ describe("turnaround / recuperação", () => {
   });
 });
 
-describe("cap de 59 min na refeição e jantar", () => {
-  it("refeição de 1h30 e jantar de 1h são cada um limitados a 59 min", () => {
-    // Relógio = 08:00 → 18:00 = 600 min. Refeição 90 → 59. Jantar 60 → 59.
-    // HT = 600 + 59 + 59 = 718 min. (Sem cap seria 600+90+60 = 750.)
+describe("teto de 1 hora na refeição e jantar", () => {
+  // Regra mudada a 25/11/2026 a pedido do Jorge e do pai: 01:00 conta 1 hora
+  // certa (antes limitava a 59 min e o total mostrava 12:59 em vez de 13:00).
+  // O teto mantém-se para quem escreve a hora do almoço no campo da duração.
+  it("refeição de 1h30 e jantar de 1h contam 1 hora cada", () => {
+    // Relógio = 08:00 → 18:00 = 600 min. Refeição 90 → 60. Jantar 60 → 60.
+    // HT = 600 + 60 + 60 = 720 min. (Sem teto seria 600+90+60 = 750.)
     const c = calcDay(
       dia({ fim: "18:00", refeicaoTrabalho: "01:30", jantarTrabalho: "01:00" }),
       undefined,
       tabela()
     );
-    expect(c.HT_min).toBe(718);
+    expect(c.HT_min).toBe(720);
+  });
+
+  it("08:00 → 20:00 com 1h de refeição em trabalho dá 13:00 certas, não 12:59", () => {
+    // Relógio = 720 min + refeição 60 = 780 min = 13h. OT-A = 13 − 11 = 2h × 30 € = 60 €.
+    // total = 220 + 60 = 280 €.
+    const c = calcDay(dia({ fim: "20:00", refeicaoTrabalho: "01:00" }), undefined, tabela());
+    expect(c.HT_min).toBe(780);
+    expect(c.HEA_min).toBe(120);
+    expect(c.totalDia).toBe(280);
+  });
+
+  it("hora de relógio escrita por engano (13:00) continua limitada a 1 hora", () => {
+    // Refeição "13:00" = 780 min → teto 60. HT = 600 + 60 = 660 min = 11h → sem OT.
+    const c = calcDay(dia({ fim: "18:00", refeicaoTrabalho: "13:00" }), undefined, tabela());
+    expect(c.HT_min).toBe(660);
+    expect(c.totalDia).toBe(220);
   });
 });
 

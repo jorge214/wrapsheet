@@ -821,7 +821,11 @@ export function getMonthName(m: number, locale: string) {
 
 export function formatDatePT(iso?: string) {
   if (!iso) return "";
-  const d = new Date(iso);
+  // "AAAA-MM-DD" é um DIA, não um instante: new Date("2026-11-25") é a meia-noite
+  // UTC, que a oeste de Greenwich (Brasil, Américas) ainda é dia 24 — a folha
+  // mostrava a véspera. Monta-se a data local a partir das partes.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
   if (isNaN(d.getTime())) return iso;
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }

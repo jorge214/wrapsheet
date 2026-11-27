@@ -24,7 +24,7 @@
 //  • Sem hora de início da semana seguinte (ou 00:00 = última semana de
 //    rodagem), o défice mostra-se mas NÃO se cobra — é o que o guia manda.
 import {
-  calcDay, dayGapMinutes, diaComHoras, hmToMinutes, isNextCalendarDay, ratesFor, round2,
+  calcDay, dayGapMinutes, diaComHoras, hmToMinutes, isNextCalendarDay, ratesFor, round2, turnoAberto,
 } from "./engine";
 import type { CalcDia, Dia, Tabela } from "./types";
 
@@ -155,7 +155,12 @@ export function calcSemanaCinema(
   const saldo_min = descanso_min - alvo_min;
   const R = ratesFor(tabela);
   const rateHR_folga = round2(R.rateHR * R.multFolga);
-  const deficit = cobravel ? Math.max(0, -saldo_min) : 0;
+  // Semana com um turno ABERTO (entrada sem saída): o descanso do fim de semana
+  // ainda não se conhece — sem a saída, o último dia dava 0 h de descanso e a
+  // folha cobrava 60 h de recuperação entre semanas (7 500 € numa semana de
+  // 1 250 €) até a saída ser marcada. Não se cobra antes de a semana fechar.
+  const semanaAberta = dias.some((d) => !d.diaSemTrabalho && turnoAberto(d));
+  const deficit = cobravel && !semanaAberta ? Math.max(0, -saldo_min) : 0;
   const HR_h = ov?.hrSemanaHoras != null ? ov.hrSemanaHoras : roundHalfUpHours(deficit);
   const HR_valor = ov?.hrSemanaValor != null ? round2(ov.hrSemanaValor) : round2(HR_h * rateHR_folga);
 
