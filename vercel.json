@@ -22,6 +22,12 @@
       "destination": "/terms.html"
     }
   ],
+  "headers": [
+    {
+      "source": "/maquete(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    }
+  ],
   "regions": ["dub1"],
   "functions": {
     "api/pdf.js": {

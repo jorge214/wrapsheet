@@ -63,6 +63,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // saltar para os Projetos a meio do login/reset).
   const isAuthScreen = pathname.startsWith("/auth");
 
+  // Maquete "WrapSheet Produção" (/maquete…, só web): dados de exemplo em
+  // memória, para mostrar a quem não tem conta. Fica pública (sem login nem
+  // slides de introdução), sem a barra lateral e sem o convite para instalar
+  // — tem a sua própria faixa de navegação no topo.
+  const isMaquete = pathname.startsWith("/maquete");
+
   // Primeira abertura: slides de introdução antes do login. Relê a flag a cada
   // navegação (depois do "Começar" fica true e não volta a aparecer). Os ecrãs
   // /auth/* ficam de fora para não sequestrar links de email (reset/confirmação).
@@ -76,6 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // por isso sem isto qualquer rota abria os projetos mesmo sem login.
   const isPublic =
     isAuthScreen ||
+    isMaquete ||
     pathname === "/" ||
     pathname === "/onboarding" ||
     pathname === "/privacy" ||
@@ -116,7 +123,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Primeira entrada aberta: a app por baixo fica fora do alcance do teclado
   // (web: inert) e dos leitores de ecrã (aria-hidden / importantForAccessibility)
   // — sem isto o TalkBack e o Tab chegavam à lista e ao "+" por baixo dela.
-  const peVisivel = primeiraEntrada && !!session && !isAuthScreen && pathname !== "/onboarding";
+  // (nem por cima da maquete: lá não há folhas a sério para criar)
+  const peVisivel = primeiraEntrada && !!session && !isAuthScreen && !isMaquete && pathname !== "/onboarding";
   const conteudoRef = useRef<any>(null);
   const sidebarRef = useRef<any>(null);
   useEffect(() => {
@@ -134,6 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     !session &&
     onbComplete === false &&
     !isAuthScreen &&
+    !isMaquete &&
     pathname !== "/onboarding" &&
     pathname !== "/privacy" &&
     pathname !== "/terms"
@@ -148,14 +157,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // folha abria e fechava logo ao forçar landscape).
   return (
     <View style={[styles.root, Platform.OS === "web" ? { height } : { flex: 1 }]}>
-      {isWide && !isAuthScreen && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
+      {isWide && !isAuthScreen && !isMaquete && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
       <View ref={conteudoRef} style={styles.content} {...escondidoDosLeitores(peVisivel)}>
         <View style={isWide ? innerStyle : styles.contentInnerWide}>
           {children}
         </View>
       </View>
       {/* Convite para instalar a app (web, fora dos ecrãs de auth) */}
-      {Platform.OS === "web" && !isAuthScreen && <InstallPrompt />}
+      {Platform.OS === "web" && !isAuthScreen && !isMaquete && <InstallPrompt />}
       {/* Contas novas: três perguntas e a primeira folha criada (por cima de
           qualquer ecrã; quem decide quando é o SyncProvider) */}
       <PrimeiraEntrada visible={peVisivel} onClose={fecharPrimeiraEntrada} />

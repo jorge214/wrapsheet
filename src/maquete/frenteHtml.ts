@@ -1,0 +1,194 @@
+// src/maquete/frenteHtml.ts
+//
+// HTML da FOLHA DA FRENTE para PDF (maquete "WrapSheet Produção"): A4
+// DEITADO, uma página por departamento, as colunas do modelo APTA 2020 e os
+// totais no fundo. Produção inteira: no fim, um bloco com o
+// total de cada departamento e o total geral.
+//
+// O logótipo da APTA NÃO entra (decisão pendente): no topo vai o logótipo da
+// produção, ou o nome dela numa caixa quando não há logótipo.
+//
+// Tudo o que vem de fora passa pelo escapeHtml; dinheiro pelo fmtMoney.
+// Sem <script> (se um dia houver: barras das regex DUPLICADAS — ver CLAUDE.md).
+import { escapeHtml, fmtMoney, fmtNum } from "../export/buildPdfHtml";
+import {
+  agoraIso,
+  fmtData,
+  fmtPeriodo,
+  MESES,
+  ROTULO_ESTADO,
+  type Periodo,
+  type Producao,
+} from "./dados";
+import {
+  frenteDaProducao,
+  frenteDoDepartamento,
+  type FrenteDepartamento,
+  type LinhaValores,
+  type TotaisFrente,
+} from "./frente";
+
+/** Cabeçalhos das colunas, pela ordem do modelo APTA 2020. */
+export const COLUNAS_FRENTE = [
+  "Nº", "Nome", "Função", "Salário dia", "Dias", "Valor", "Refeição", "Viatura",
+  "Material", "Telefone", "Hora extra A", "Hora extra B", "Hora de recuperação",
+  "IRS %", "IVA %", "Valor final",
+] as const;
+
+const e = (s: unknown) => escapeHtml(String(s ?? ""));
+const din = (n: number) => fmtMoney(n);
+const pct = (n: number) => `${fmtNum(n, Number.isInteger(n) ? 0 : 1)} %`;
+const TRACO = "—";
+
+const CSS = `
+@page { size: A4 landscape; margin: 9mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #1c1c1e; font-size: 9px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pagina { page-break-after: always; break-after: page; }
+.pagina:last-child { page-break-after: auto; break-after: auto; }
+.topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.logo { max-height: 42px; max-width: 180px; object-fit: contain; }
+.logo-txt { border: 1.5px solid #1c1c1e; border-radius: 6px; padding: 6px 10px; font-weight: 900;
+  font-size: 13px; max-width: 320px; }
+.titulo { text-align: right; }
+.titulo h1 { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: .5px; }
+.titulo .dep { font-size: 12px; font-weight: 800; color: #555; }
+.info { width: 100%; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }
+.info td { border: 1px solid #c9cbd1; padding: 3px 6px; vertical-align: top; }
+.info .r { display: block; font-size: 7px; font-weight: 800; color: #6b6e75; text-transform: uppercase; letter-spacing: .4px; }
+.info .v { font-size: 10px; font-weight: 700; }
+table.frente { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.frente th, .frente td { border: 1px solid #c9cbd1; padding: 3px 4px; }
+.frente th { background: #1c1c1e; color: #fff; font-size: 7.5px; font-weight: 800; text-align: center;
+  line-height: 1.15; vertical-align: middle; }
+.frente td { font-size: 8.5px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frente td.t { text-align: left; }
+.frente td.c { text-align: center; }
+.frente td.vazio { color: #9a9da4; text-align: center; }
+.frente .estado { display: block; font-size: 7px; color: #6b6e75; font-weight: 700; }
+.frente tr.total td { background: #eceef2; font-weight: 900; border-top: 1.5px solid #1c1c1e; }
+.frente td.final { font-weight: 900; }
+.frente.geral { margin-top: 10px; }
+.resumo { margin-top: 14px; width: 60%; border-collapse: collapse; }
+.resumo th, .resumo td { border: 1px solid #c9cbd1; padding: 4px 6px; font-size: 9px; }
+.resumo th { background: #1c1c1e; color: #fff; text-align: left; font-size: 8px; }
+.resumo td.n { text-align: right; }
+.resumo tr.total td { background: #eceef2; font-weight: 900; border-top: 1.5px solid #1c1c1e; font-size: 10px; }
+.rodape { margin-top: 6px; display: flex; justify-content: space-between; font-size: 7px; color: #8e8e93; }
+`;
+
+/** Larguras das colunas (somam 100 %): o nome e a função levam o espaço. */
+const LARGURAS = [3, 12, 10, 6, 4, 6.5, 6, 5.5, 5.5, 5.5, 6, 6, 6.5, 4, 4, 9.5];
+
+const colgroup = () => `<colgroup>${LARGURAS.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>`;
+
+function celulasValores(v: LinhaValores): string {
+  return [
+    din(v.salarioDia), fmtNum(v.dias, 1), din(v.valor), din(v.refeicao), din(v.viatura),
+    din(v.material), din(v.telefone), din(v.heA), din(v.heB), din(v.hr),
+  ].map((x) => `<td>${x}</td>`).join("")
+    + `<td class="c">${pct(v.irsPct)}</td><td class="c">${pct(v.ivaPct)}</td>`
+    + `<td class="final">${din(v.valorFinal)}</td>`;
+}
+
+function linhaTotais(rotulo: string, t: TotaisFrente): string {
+  return `<tr class="total">
+    <td class="t" colspan="4">${e(rotulo)}</td>
+    <td>${fmtNum(t.dias, 1)}</td>
+    <td>${din(t.valor)}</td><td>${din(t.refeicao)}</td><td>${din(t.viatura)}</td>
+    <td>${din(t.material)}</td><td>${din(t.telefone)}</td>
+    <td>${din(t.heA)}</td><td>${din(t.heB)}</td><td>${din(t.hr)}</td>
+    <td></td><td></td>
+    <td class="final">${din(t.valorFinal)}</td>
+  </tr>`;
+}
+
+function tabelaDepartamento(b: FrenteDepartamento): string {
+  const linhas = b.linhas.map((l) => {
+    const nome = `${e(l.nome)}${l.valores ? (l.versao && l.versao > 1 ? ` <span class="estado">v${l.versao}</span>` : "") : `<span class="estado">${e(ROTULO_ESTADO[l.estado])} · sem folha enviada</span>`}`;
+    const valores = l.valores
+      ? celulasValores(l.valores)
+      : Array.from({ length: 13 }, () => `<td class="vazio">${TRACO}</td>`).join("");
+    return `<tr><td class="c">${l.n}</td><td class="t">${nome}</td><td class="t">${e(l.funcao) || TRACO}</td>${valores}</tr>`;
+  }).join("");
+  return `<table class="frente">${colgroup()}
+    <thead><tr>${COLUNAS_FRENTE.map((c) => `<th>${e(c)}</th>`).join("")}</tr></thead>
+    <tbody>${linhas}${linhaTotais(`Total ${b.departamento}`, b.totais)}</tbody>
+  </table>`;
+}
+
+function cabecalho(p: Producao, departamento: string, periodo: Periodo | undefined, emitido: string): string {
+  const de = periodo?.de ?? p.inicio;
+  const ate = periodo?.ate ?? p.fim;
+  const [ano, mes] = de.split("-").map(Number);
+  const logo = p.logo
+    ? `<img class="logo" src="${e(p.logo)}" alt="">`
+    : `<div class="logo-txt">${e(p.nome)}</div>`;
+  const campo = (r: string, v: string) => `<td><span class="r">${e(r)}</span><span class="v">${e(v) || TRACO}</span></td>`;
+  return `<div class="topo">${logo}
+      <div class="titulo"><h1>FOLHA DA FRENTE</h1><div class="dep">${e(departamento)}</div></div>
+    </div>
+    <table class="info"><tr>
+      ${campo("Departamento", departamento)}
+      ${campo("Filme", p.nome)}
+      ${campo("Produtora", p.produtora)}
+      ${campo("NIF", p.nif)}
+      ${campo("Data", fmtData(emitido))}
+      ${campo("Período", fmtPeriodo(de, ate))}
+      ${campo("Mês", MESES[mes - 1] ?? "")}
+      ${campo("Ano", String(ano || ""))}
+    </tr></table>`;
+}
+
+const rodape = (n: number, total: number) =>
+  `<div class="rodape"><span>MAQUETE · dados de exemplo · WrapSheet Produção</span><span>Página ${n} de ${total}</span></div>`;
+
+/** O total geral por coluna (como no modelo APTA), com as mesmas colunas da tabela. */
+function tabelaTotalGeral(t: TotaisFrente): string {
+  return `<table class="frente geral">${colgroup()}
+    <thead><tr>${COLUNAS_FRENTE.map((c) => `<th>${e(c)}</th>`).join("")}</tr></thead>
+    <tbody>${linhaTotais("Total geral", t)}</tbody>
+  </table>`;
+}
+
+function resumoGeral(blocos: FrenteDepartamento[], t: TotaisFrente): string {
+  const linhas = blocos.map((b) =>
+    `<tr><td>${e(b.departamento)}</td><td class="n">${b.totais.comFolha} de ${b.totais.lugares}</td><td class="n">${din(b.totais.bruto)}</td><td class="n">${din(b.totais.valorFinal)}</td></tr>`
+  ).join("");
+  return `<table class="resumo">
+    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Total (antes de IRS e IVA)</th><th>Valor final</th></tr></thead>
+    <tbody>${linhas}
+      <tr class="total"><td>Total geral</td><td class="n">${t.comFolha} de ${t.lugares}</td><td class="n">${din(t.bruto)}</td><td class="n">${din(t.valorFinal)}</td></tr>
+    </tbody></table>`;
+}
+
+export type OpcoesFrenteHtml = {
+  /** Só este departamento. Vazio = produção inteira (uma página por departamento + total geral). */
+  depId?: string;
+  periodo?: Periodo;
+  /** Data de emissão (YYYY-MM-DD). Vazio = hoje. */
+  emitidoEm?: string;
+};
+
+/** O documento HTML completo da folha da frente, pronto a imprimir. */
+export function frenteHtml(producao: Producao, o: OpcoesFrenteHtml = {}): string {
+  const emitido = o.emitidoEm ?? agoraIso().slice(0, 10);
+  const um = o.depId ? frenteDoDepartamento(producao, o.depId, o.periodo) : undefined;
+  const fp = um ? undefined : frenteDaProducao(producao, o.periodo);
+  const blocos = um ? [um] : fp!.blocos;
+  const paginas = blocos.map((b, i) => {
+    const ultima = i === blocos.length - 1;
+    return `<section class="pagina">
+      ${cabecalho(producao, b.departamento, o.periodo, emitido)}
+      ${tabelaDepartamento(b)}
+      ${ultima && fp && blocos.length > 1 ? tabelaTotalGeral(fp.totais) + resumoGeral(blocos, fp.totais) : ""}
+      ${rodape(i + 1, blocos.length)}
+    </section>`;
+  });
+  const titulo = `Folha da frente — ${producao.nome}${um ? ` — ${um.departamento}` : ""}`;
+  return `<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
+<title>${e(titulo)}</title><style>${CSS}</style></head>
+<body>${paginas.join("") || `<section class="pagina">${cabecalho(producao, "", o.periodo, emitido)}<p>Sem departamentos.</p></section>`}</body></html>`;
+}
