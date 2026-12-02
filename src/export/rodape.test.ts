@@ -87,3 +87,30 @@ describe("rodapé da marca no PDF", () => {
     expect(edC).not.toContain("wsBrand");
   });
 });
+
+// Claquete e "app grátis" (02/12/2026). Sem nomes de plataformas: a app do
+// iPhone não pode falar de outras (regra 2.3.10 da Apple), e o revisor tira PDF.
+describe("rodapé da marca: claquete e app grátis", () => {
+  const marca = (html: string) => html.slice(html.indexOf('class="wsBrand"'), html.indexOf("</div></div>", html.indexOf('class="wsBrand"')));
+
+  it("leva a claquete e 'app grátis' na língua da folha", () => {
+    const pt = marca(pubPdf("pt"));
+    expect(pt).toContain("<svg");
+    expect(pt).toContain("app grátis");
+    expect(marca(pubPdf("en"))).toContain("free app");
+    expect(marca(pubPdf("de"))).toContain("kostenlose App");
+  });
+
+  it("nunca nomeia plataformas", () => {
+    for (const l of ["pt", "en", "es", "fr", "de", "it", "nl", "pl"]) {
+      expect(marca(pubPdf(l))).not.toMatch(/android|iphone|ios\b|google|apple|play store|app store/i);
+    }
+  });
+
+  it("cinema: também leva a claquete e 'app grátis'", () => {
+    const { p, pc, extra } = cin();
+    const html = buildCinemaPdfHtml(p.perfil as any, p.projeto as any, p.dias, pc.calc, pc.totais as any, p.tabela as any, "", "pt", "pt", "EUR", "", "", extra as any);
+    expect(marca(html)).toContain("<svg");
+    expect(marca(html)).toContain("app grátis");
+  });
+});

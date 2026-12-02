@@ -103,6 +103,7 @@ const STRINGS = {
     totalDays: "Total Dias",
     issuedOn: "Emitido a",
     madeWith: "Feito com",
+    freeApp: "app grátis",
     month: "Mês",
     week: "Semana",
     addDay: "Adicionar dia",
@@ -172,6 +173,7 @@ const STRINGS = {
     totalDays: "Total Days",
     issuedOn: "Issued on",
     madeWith: "Made with",
+    freeApp: "free app",
     month: "Month",
     week: "Week",
     addDay: "Add day",
@@ -240,6 +242,7 @@ const STRINGS = {
     totalDays: "Total Días",
     issuedOn: "Emitido el",
     madeWith: "Hecho con",
+    freeApp: "app gratis",
     month: "Mes",
     week: "Semana",
     addDay: "Añadir día",
@@ -308,6 +311,7 @@ const STRINGS = {
     totalDays: "Total Jours",
     issuedOn: "Émis le",
     madeWith: "Réalisé avec",
+    freeApp: "appli gratuite",
     month: "Mois",
     week: "Semaine",
     addDay: "Ajouter un jour",
@@ -376,6 +380,7 @@ const STRINGS = {
     totalDays: "Gesamttage",
     issuedOn: "Ausgestellt am",
     madeWith: "Erstellt mit",
+    freeApp: "kostenlose App",
     month: "Monat",
     week: "Woche",
     addDay: "Tag hinzufügen",
@@ -444,6 +449,7 @@ const STRINGS = {
     totalDays: "Totale giorni",
     issuedOn: "Emesso il",
     madeWith: "Creato con",
+    freeApp: "app gratuita",
     month: "Mese",
     week: "Settimana",
     addDay: "Aggiungi giorno",
@@ -512,6 +518,7 @@ const STRINGS = {
     totalDays: "Totaal dagen",
     issuedOn: "Uitgegeven op",
     madeWith: "Gemaakt met",
+    freeApp: "gratis app",
     month: "Maand",
     week: "Week",
     addDay: "Dag toevoegen",
@@ -580,6 +587,7 @@ const STRINGS = {
     totalDays: "Łącznie dni",
     issuedOn: "Wystawiono",
     madeWith: "Utworzono w",
+    freeApp: "darmowa aplikacja",
     month: "Miesiąc",
     week: "Tydzień",
     addDay: "Dodaj dzień",
@@ -648,6 +656,7 @@ const STRINGS = {
     totalDays: "Total Days",
     issuedOn: "Issued on",
     madeWith: "Made with",
+    freeApp: "free app",
     month: "Month",
     week: "Week",
     addDay: "Add day",
@@ -736,9 +745,15 @@ export function getStrings(locale: string, region?: string) {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/** A claquete da app (o ícone movie-open num quadrado preto), em SVG para não pesar no PDF. */
+const BRAND_ICON =
+  `<svg width="10" height="10" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-1.5px;margin-right:3px;" aria-hidden="true">` +
+  `<rect width="24" height="24" rx="5.3" fill="#111"/>` +
+  `<g transform="translate(4.2 4.2) scale(0.65)"><path fill="#fff" d="M20.84 2.18L16.91 2.96L19.65 6.5L21.62 6.1L20.84 2.18M13.97 3.54L12 3.93L14.75 7.46L16.71 7.07L13.97 3.54M9.07 4.5L7.1 4.91L9.85 8.44L11.81 8.05L9.07 4.5M4.16 5.5L3.18 5.69A2 2 0 0 0 1.61 8.04L2 10L6.9 9.03L4.16 5.5M2 10V20C2 21.11 2.9 22 4 22H20C21.11 22 22 21.11 22 20V10H2Z"/></g></svg>`;
+
 /**
  * Marca da app no PDF (só no PDF, nunca no editor): uma linha pequena e
- * cinzenta, "Feito com WrapSheet · wrapsheet-app.com", com link. Cada folha vai
+ * cinzenta, com a claquete: "Feito com WrapSheet · app grátis · wrapsheet-app.com", com link. Cada folha vai
  * parar a uma produção e é vista por quem ainda não conhece a app (Jorge,
  * 17/11/2026). Discreta de propósito: a folha é do técnico, não nossa.
  *
@@ -750,11 +765,15 @@ export function getStrings(locale: string, region?: string) {
  *
  * Quem não a quiser desliga-a no perfil ("Marca no PDF"); de origem está ligada.
  */
-export function withBrand(totaisHtml: string, s: { madeWith: string }, mostrar = true): string {
+export function withBrand(totaisHtml: string, s: { madeWith: string; freeApp?: string }, mostrar = true): string {
   if (!mostrar) return totaisHtml; // o técnico desligou-a no perfil
+  // "app grátis" diz a quem recebe a folha que também a pode usar, sem nomear
+  // plataformas: a app do iPhone não pode falar de outras (regra 2.3.10 da Apple),
+  // e o site já manda cada aparelho para a loja certa.
+  const gratis = s.freeApp ? ` · ${escapeHtml(s.freeApp)}` : "";
   return `<div class="wsBrandWrap" style="position:relative;">${totaisHtml}` +
     `<div class="wsBrand" style="position:absolute;left:0;bottom:1px;font-size:8.5px;line-height:1.2;color:#9a9a9a;white-space:nowrap;">` +
-    `${escapeHtml(s.madeWith)} <a href="https://wrapsheet-app.com" style="color:inherit;text-decoration:none;"><b style="color:#7a7a7a;">WrapSheet</b> · wrapsheet-app.com</a></div></div>`;
+    `<a href="https://wrapsheet-app.com" style="color:inherit;text-decoration:none;">${BRAND_ICON}${escapeHtml(s.madeWith)} <b style="color:#7a7a7a;">WrapSheet</b>${gratis} · wrapsheet-app.com</a></div></div>`;
 }
 
 export function escapeHtml(s: string) {
