@@ -16,7 +16,7 @@ vi.mock("../i18n/i18n", () => ({
 
 const { avancoParaMes, diasDaCopia, somaDias } = await import("./copiaFolha");
 const {
-  clearProjectData, duplicateProject, duplicateProjectToMonth, duplicateProjectToProfile, getProject, saveProject,
+  clearProjectData, duplicateProject, duplicateProjectNextWeek, duplicateProjectToMonth, duplicateProjectToProfile, getProject, saveProject,
 } = await import("./projects");
 const { calcProject } = await import("../calc/project");
 const { getMonthSummary } = await import("../stats/monthSummary");
@@ -136,6 +136,16 @@ describe("cinema para outro mês: semanas inteiras", () => {
     expect(c.cinema?.proximaSemana).toEqual({ data: "2027-01-11", inicio: "08:00" });
   });
 
+  it("o intervalo da semana escrito à mão não vai: era o da semana antiga", async () => {
+    const p = semana();
+    await guarda({ ...p, cinema: { ...p.cinema, semanaDatas: "7 a 13", tipoProducao: "Série" } });
+    for (const copiar of [() => duplicateProjectToMonth("c", 1, 2027), () => duplicateProjectNextWeek("c")]) {
+      const c = (await getProject(await copiar()))!;
+      expect(c.cinema?.semanaDatas).toBeUndefined();
+      expect(c.cinema?.tipoProducao).toBe("Série");
+    }
+  });
+
   it("o feriado é da data: o 8 de dezembro não passa para 5 de janeiro", async () => {
     await guarda(semana());
     const c = (await getProject(await duplicateProjectToMonth("c", 1, 2027)))!;
@@ -166,5 +176,21 @@ describe("limpar a folha", () => {
     expect(l.projeto.titulo).toBeUndefined();
     expect(l.notas).toBe("");
     expect(l.dias).toHaveLength(1);
+  });
+
+  it("cinema: não fica recuperação da semana antiga (eram 54 h × 125 € = 6750 €), e a Segurança Social fica", async () => {
+    // 1250 ÷ 5 dias = 250 €/dia; a folha limpa tem um dia
+    await guarda(folha("c", [linha("2026-12-07")], {
+      formato: "cinema",
+      tabela: { salarioSemana: 1250, diasSemana: 5, horasBase: 10, descansoSemanal_h: 60, multFolga: 2, H_dia: 11, descanso_min: 11, limiar_HR: 10, multHR: 2.5 },
+      fiscal: { IRS_percent: 0, IVA_percent: 0, SS_percent: 11 },
+      cinema: { proximaSemana: { data: "2026-12-14", inicio: "08:00" }, hrSemanaHoras: 5 },
+    }));
+    const l = (await clearProjectData("c", "Filmagem"))!;
+    expect(calcProject(l as any).totais.ValorBruto).toBe(250);
+    expect((l.fiscal as any).SS_percent).toBe(11);
+    const lido = (await getProject("c"))!;
+    expect(lido.formato).toBe("cinema");
+    expect(calcProject(lido as any).totais.ValorBruto).toBe(250);
   });
 });

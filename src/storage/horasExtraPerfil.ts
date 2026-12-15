@@ -91,11 +91,28 @@ export function regrasHEPerfil(
   fx: Pick<FixasHE, "hDia" | "heaFromHour" | "hebFromHour" | "hrRestBelow"> | undefined | null,
   base: BaseRegiaoHE
 ): { H_dia: number; limiar_A: number; limiar_B: number; limiar_HR: number } {
+  const limiar_HR = fx?.hrRestBelow ?? 10;
   const pt = base.limiar_A === BASE_HE_PT.limiar_A && base.limiar_B === BASE_HE_PT.limiar_B;
-  const H_dia = fx?.hDia ?? base.H_dia;
-  const limiar_A = fx?.heaFromHour != null ? fx.heaFromHour - 1 : pt ? base.limiar_A : fx?.hDia ?? base.limiar_A;
-  const limiar_B = fx?.hebFromHour != null ? fx.hebFromHour - 1 : pt ? base.limiar_B : limiar_A + (base.limiar_B - base.limiar_A);
-  return { H_dia, limiar_A, limiar_B, limiar_HR: fx?.hrRestBelow ?? 10 };
+  if (pt) {
+    return {
+      H_dia: fx?.hDia ?? base.H_dia,
+      limiar_A: fx?.heaFromHour != null ? fx.heaFromHour - 1 : base.limiar_A,
+      limiar_B: fx?.hebFromHour != null ? fx.hebFromHour - 1 : base.limiar_B,
+      limiar_HR,
+    };
+  }
+  // Um 0 aqui não é uma regra: até ao lerNumero o ecrã gravava 0 ao que não
+  // sabia ler ("12h"). Com os limites de Portugal não fazia mal; a contar a
+  // partir dele, o dia inteiro era hora extra.
+  const escrito = (n: number | undefined) => (Number(n) > 0 ? Number(n) : undefined);
+  const H_dia = escrito(fx?.hDia) ?? base.H_dia;
+  const hea = escrito(fx?.heaFromHour);
+  const heb = escrito(fx?.hebFromHour);
+  const limiar_A = hea != null ? hea - 1 : escrito(fx?.hDia) ?? base.limiar_A;
+  // A distância conta de onde a HE-A começa MESMO (o motor nunca a começa
+  // antes do horário base), senão a HE-B comia-lhe as horas
+  const limiar_B = heb != null ? heb - 1 : Math.max(H_dia, limiar_A) + (base.limiar_B - base.limiar_A);
+  return { H_dia, limiar_A, limiar_B, limiar_HR };
 }
 
 /** "normal" só com as DUAS horas extra a × 1 (é sempre assim que a escolha grava). */

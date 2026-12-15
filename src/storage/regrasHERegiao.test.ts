@@ -14,7 +14,7 @@ vi.mock("../i18n/i18n", () => ({
   default: { t: (k: string, o?: any) => o?.defaultValue ?? k, language: "pt" },
 }));
 
-const { createProject, getProject } = await import("./projects");
+const { clearProjectData, createProject, duplicateProjectToProfile, getProject } = await import("./projects");
 const { calcProject } = await import("../calc/project");
 const { getPreset, REGION_LIST } = await import("../constants/countryPresets");
 const { baseRegiaoHE, regrasHEPerfil } = await import("./horasExtraPerfil");
@@ -116,5 +116,83 @@ describe("nas outras regiões as horas extra começam onde acaba o horário base
     expect((await nova("it"))[0].texto).toContain("(x1,5) viene addebitato dall'inizio dell'11ª ora");
     expect((await nova("it"))[1].texto).toContain("(x2) viene addebitato dall'inizio della 15ª ora");
     expect(await nova("pt")).toEqual(condBoxes);
+  });
+});
+
+describe("valores do perfil que não são regras (revisão de 15/12/2026)", () => {
+  it("um 0 gravado por uma versão antiga não conta: o dia normal de 10 h em Itália paga 300 €, e não 720 €", async () => {
+    for (const fixas of [{ heaFromHour: 0 }, { hebFromHour: 0 }, { hDia: 0, rateHEA: 45, rateHEB: 60 }]) {
+      mem.clear();
+      const c = conta(await folhaNova("it", { salarioDia: 300, ...fixas }), "08:00", "18:00");
+      expect([c.HEA_valor, c.HEB_valor, c.totalDia]).toEqual([0, 0, 300]);
+    }
+  });
+
+  it("HE-A escrita antes do fim do horário base: a HE-B mantém as 4 h de distância", async () => {
+    // Itália, HE-A 'da 8.ª': começa mesmo na 11.ª. Dia de 13 h = 3 h × 45 € = 135 €; dia 435 €
+    const c = conta(await folhaNova("it", { salarioDia: 300, heaFromHour: 8 }), "08:00", "21:00");
+    expect([c.HEA_valor, c.HEB_valor, c.totalDia]).toEqual([135, 0, 435]);
+  });
+
+  it("Alemanha com base de 10 h e HE-A 'da 9.ª': dia de 12 h = 2 h × 30 € = 60 €; dia 300 €", async () => {
+    // 240 ÷ 10 = 24 €/h · × 1,25 = 30 €/h
+    const c = conta(await folhaNova("de", { salarioDia: 240, hDia: 10, heaFromHour: 9 }), "08:00", "20:00");
+    expect([c.HEA_valor, c.HEB_valor, c.totalDia]).toEqual([60, 0, 300]);
+  });
+});
+
+describe("o dia com que a folha nasce não traz horas extra", () => {
+  const total = (p: any) => calcProject(p).totais.ValorBruto;
+
+  it("em todas as regiões, uma folha nova por mexer vale um dia de salário", async () => {
+    for (const r of REGION_LIST) {
+      mem.clear();
+      const p = await folhaNova(r.code, { salarioDia: 240 });
+      expect([r.code, total(p)]).toEqual([r.code, 240]);
+    }
+  });
+
+  it("Alemanha e Espanha: 08:00–16:00; as outras, 08:00–18:00 e sem campo novo na tabela", async () => {
+    for (const r of REGION_LIST) {
+      mem.clear();
+      const p = await folhaNova(r.code, { salarioDia: 240 });
+      const curto = r.code === "de" || r.code === "es";
+      expect([r.code, p.dias[0].inicio, p.dias[0].fim]).toEqual([r.code, "08:00", curto ? "16:00" : "18:00"]);
+      expect("fimNovoDia" in p.tabela).toBe(curto);
+    }
+  });
+
+  it("limpar a folha volta ao mesmo dia", async () => {
+    const p = await folhaNova("de", { salarioDia: 240 });
+    const l = (await clearProjectData(p.id, "Filmagem"))!;
+    expect([l.dias[0].inicio, l.dias[0].fim, total(l)]).toEqual(["08:00", "16:00", 240]);
+  });
+
+  it("Portugal com horário base de 8 h no perfil: o dia continua a nascer 08:00–18:00", async () => {
+    const p = await folhaNova("pt", { salarioDia: 240, hDia: 8, heaFromHour: 9 });
+    expect([p.dias[0].fim, "fimNovoDia" in p.tabela]).toEqual(["18:00", false]);
+  });
+
+  it("o registo rápido reconhece as 08:00–16:00 como horas por registar, só nessa folha", async () => {
+    const { resumoDaLinha } = await import("./registoHoje");
+    const p = await folhaNova("de", { salarioDia: 240 });
+    expect(resumoDaLinha(p.dias[0] as any, 0, false, (p.tabela as any).fimNovoDia).porOmissao).toBe(true);
+    expect(resumoDaLinha(p.dias[0] as any, 0, false).porOmissao).toBe(false);
+  });
+});
+
+describe("duplicar para outro perfil: as condições dizem as regras da cópia", () => {
+  it("Itália: 11.ª, 15.ª e × 2, mesmo com o modelo de Portugal no perfil de destino", async () => {
+    const { condBoxesFor } = await import("./condDefaults");
+    const p = await folhaNova("it", { salarioDia: 300 });
+    mem.set("profiles:list:v1", JSON.stringify([
+      { id: "p1", nome: "Ana", fixas: { salarioDia: 300 } },
+      { id: "p2", nome: "Rui", fixas: { salarioDia: 300 }, condBoxes: condBoxesFor("pt") },
+    ]));
+    await new Promise((r) => setTimeout(r, 3));
+    const t = (await getProject(await duplicateProjectToProfile(p.id, "p2")))!.condBoxes!.map((b) => b.texto);
+    expect(t[0]).toContain("(x1,5), a partir do início da 11ª hora");
+    expect(t[1]).toContain("(x2), a partir do início da 15ª hora");
+    expect(t[2]).toContain("(x2), se o intervalo");
   });
 });

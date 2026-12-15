@@ -269,7 +269,7 @@ export default function ProjectsScreen() {
   function clearRow(row: Row) {
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
-      t("clear_project_msg", { defaultValue: "Apaga os dias, as horas, as notas e os dados da produção. O teu nome, NIF, IBAN e valores ficam." }),
+      t("clear_project_msg", { defaultValue: "Apaga o título, os dias, as horas, as notas e os dados da produção. Os impostos voltam aos da tua região. O teu nome, NIF, IBAN, salário e valores de horas extra ficam." }),
       async () => {
         const cleared = await clearProjectData(
           row.id,

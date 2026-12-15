@@ -10,8 +10,8 @@ import { CondBox, getActiveProfile, getProfileById } from "./profile";
 import { formatoDoBlob, formatoDoResumo } from "./formato";
 import { baseRegiaoHE, heParaTabela, regrasHEPerfil } from "./horasExtraPerfil";
 import { mesDaFolhaCinema, primeiroDiaPublicidade, segundaDaSemana } from "./novaFolha";
-import { novaFolga, novoDia } from "./novoDia";
-import { condComRegras, type RegrasDasCondicoes } from "./condRegras";
+import { fimSemExtras, novaFolga, novoDia } from "./novoDia";
+import { condComRegras, regrasDaTabela } from "./condRegras";
 import { avancoParaMes, diasDaCopia, somaDias } from "./copiaFolha";
 import { folhaLimpa } from "./folhaLimpa";
 import { semRegisto, type RegistoDia } from "./registoMarca";
@@ -252,8 +252,8 @@ async function readIndexComFormato(key: string, prefix: string): Promise<Project
 
 // Os valores com que um dia nasce vivem em novoDia.ts (um sítio só para a
 // folha nova, o "+ dia" do editor e o registo rápido).
-function defaultDia(date: string): Dia {
-  return novoDia(date, { descricao: i18n.t("day_description_default", { defaultValue: "Filmagem" }) });
+function defaultDia(date: string, fim?: string): Dia {
+  return novoDia(date, { descricao: i18n.t("day_description_default", { defaultValue: "Filmagem" }), fim });
 }
 
 /* ------ Cinema: semana de trabalho (5 dias + 2 folgas) ------ */
@@ -629,6 +629,10 @@ export async function createProject(opts?: {
     },
   };
 
+  // Fora de Portugal, o dia nasce sem horas extra (ver fimSemExtras)
+  const fimNovoDia = !cinema && preset.code !== "pt" ? fimSemExtras(tabela as { H_dia: number; limiar_A: number }) : undefined;
+  if (fimNovoDia) (tabela as Tabela & { fimNovoDia?: string }).fimNovoDia = fimNovoDia;
+
   if (cinema) {
     // Cinema: a SEMANA define o dia (÷ 5 ou ÷ 6), a hora vale dia ÷ horas de
     // trabalho diárias sem a de refeição (horário base 11 → 10), e as taxas
@@ -698,7 +702,7 @@ export async function createProject(opts?: {
       // Segurança Social: só no cinema, vinda do perfil (editável na folha)
       ...(cinema && fxC.ssPercent != null ? { SS_percent: Number(fxC.ssPercent) || 0 } : {}),
     },
-    dias: cinema ? cinemaWeekDias(monday, regiaoPT, nDias) : [defaultDia(primeiroDia)],
+    dias: cinema ? cinemaWeekDias(monday, regiaoPT, nDias) : [defaultDia(primeiroDia, fimNovoDia)],
     notas: "",
     condicoes: condicoesFromProfile,
     condTitulo: condTituloFromProfile,
@@ -708,7 +712,7 @@ export async function createProject(opts?: {
       ? undefined
       : cinema || preset.code === "pt"
       ? condBoxesFromProfile
-      : condComRegras(condBoxesFromProfile, tabela as RegrasDasCondicoes),
+      : condComRegras(condBoxesFromProfile, regrasDaTabela(tabela)),
     updatedAt: new Date().toISOString(),
   };
 
@@ -818,8 +822,17 @@ export async function duplicateProjectToMonth(
     id: newId,
     dias,
     pago: false,
-    ...(avanco && original.cinema?.proximaSemana
-      ? { cinema: { ...original.cinema, proximaSemana: { ...original.cinema.proximaSemana, data: somaDias(original.cinema.proximaSemana.data, avanco) } } }
+    ...(avanco && original.cinema
+      ? {
+          cinema: {
+            ...original.cinema,
+            semanaDatas: undefined, // "7 a 13" escrito à mão era a semana antiga: volta ao automático
+            proximaSemana: original.cinema.proximaSemana && {
+              ...original.cinema.proximaSemana,
+              data: somaDias(original.cinema.proximaSemana.data, avanco),
+            },
+          },
+        }
       : {}),
     projeto: {
       ...original.projeto,
@@ -895,6 +908,7 @@ export async function duplicateProjectNextWeek(id: string): Promise<string> {
     cinema: {
       ...(original.cinema ?? {}),
       proximaSemana: { data: shift(original.cinema?.proximaSemana?.data), inicio: "" },
+      semanaDatas: undefined, // o intervalo escrito à mão era o desta semana
       hrSemanaHoras: undefined,
       hrSemanaValor: undefined,
     },
@@ -951,7 +965,8 @@ export async function duplicateProjectToProfile(
   const target = await getProfileById(targetProfileId);
   // Publicidade: os multiplicadores que uma folha nova do perfil de destino
   // levaria sem a escolha "hora normal" (os da região deste aparelho)
-  const regiaoHE = baseRegiaoHE(getPreset((await getSettings()).region));
+  const regiao = getPreset((await getSettings()).region);
+  const regiaoHE = baseRegiaoHE(regiao);
 
   const newId = String(Date.now());
   const now = new Date().toISOString();
@@ -1033,7 +1048,12 @@ export async function duplicateProjectToProfile(
     tabela,
     condicoes: ehCinema ? original.condicoes : ((target as any)?.condicoes ?? original.condicoes),
     condTitulo: tCondTitulo ?? original.condTitulo,
-    condBoxes: Array.isArray(tCondBoxes) ? tCondBoxes : original.condBoxes,
+    // As frases do modelo dizem as regras da cópia, como numa folha nova
+    condBoxes: !Array.isArray(tCondBoxes)
+      ? original.condBoxes
+      : ehCinema || regiao.code === "pt"
+      ? tCondBoxes
+      : condComRegras(tCondBoxes, regrasDaTabela(tabela)),
     projeto: {
       ...original.projeto,
       filme: original.projeto.filme

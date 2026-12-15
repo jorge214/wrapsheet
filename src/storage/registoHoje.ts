@@ -28,7 +28,7 @@ import { isCinema } from "../calc/project";
 import { chaveDia, MADRUGADA_ATE_H } from "../lib/lembreteDatas";
 import { editarCampoDia } from "./diaEdicao";
 import { eExemplo, semExemplo } from "./exemploMarca";
-import { horasPorOmissao, novoDia } from "./novoDia";
+import { fimNovoDiaDe, horasPorOmissao, novoDia } from "./novoDia";
 import type { Dia } from "./projects";
 import { temRegisto, type RegistoDia } from "./registoMarca";
 
@@ -285,12 +285,13 @@ export type ResumoLinha = {
 };
 
 /** As horas da linha são só as predefinidas do formato, sem marca do registo? */
-function soOmissao(d: Dia, cinema: boolean): boolean {
-  const h = horasPorOmissao(cinema);
+function soOmissao(d: Dia, cinema: boolean, fimNovoDia?: string): boolean {
+  const h = horasPorOmissao(cinema, fimNovoDia);
   return d.inicio === h.inicio && d.fim === h.fim && !temRegisto(d);
 }
 
-export function resumoDaLinha(d: Dia, indice: number, cinema: boolean): ResumoLinha {
+/** `fimNovoDia`: o da tabela da folha, se o tiver (ver novoDia.ts) */
+export function resumoDaLinha(d: Dia, indice: number, cinema: boolean, fimNovoDia?: string): ResumoLinha {
   const completo = diaComHoras(d);
   const estado: ResumoLinha["estado"] = turnoAberto(d) ? "em_curso" : completo ? "completo" : "por_registar";
   return {
@@ -302,7 +303,7 @@ export function resumoDaLinha(d: Dia, indice: number, cinema: boolean): ResumoLi
     estado,
     duracaoMin: completo ? duracaoMin(d.inicio, d.fim) : null,
     passaMeiaNoite: completo && hmToMinutes(d.fim) < hmToMinutes(d.inicio),
-    porOmissao: soOmissao(d, cinema),
+    porOmissao: soOmissao(d, cinema, fimNovoDia),
     registado: temRegisto(d),
     folga: !!d.folga,
     feriado: !!d.feriado,
@@ -314,7 +315,7 @@ export function resumoDaLinha(d: Dia, indice: number, cinema: boolean): ResumoLi
 /** TODAS as linhas da folha, pela ordem em que lá estão (a lista compacta do ecrã). */
 export function linhasDaFolha(p: Folha): ResumoLinha[] {
   const cinema = isCinema(p);
-  return (p.dias ?? []).map((d, i) => resumoDaLinha(d, i, cinema));
+  return (p.dias ?? []).map((d, i) => resumoDaLinha(d, i, cinema, fimNovoDiaDe(p)));
 }
 
 /* ───────────────────────── Foco (que dia, que linha) ───────────────────────── */
@@ -373,7 +374,7 @@ export type SituacaoFoco =
 export function situacaoDoFoco(p: Folha, foco: Foco): SituacaoFoco {
   if (foco.estado === "varias") return { tipo: "varias" };
   const d = foco.estado === "linha" && foco.indice != null ? p.dias?.[foco.indice] : undefined;
-  if (d) return { tipo: "linha", linha: resumoDaLinha(d, foco.indice as number, isCinema(p)) };
+  if (d) return { tipo: "linha", linha: resumoDaLinha(d, foco.indice as number, isCinema(p), fimNovoDiaDe(p)) };
   return isCinema(p) ? { tipo: "fora_da_semana" } : { tipo: "falta" };
 }
 
@@ -620,7 +621,7 @@ export function classificarRegisto(p: Folha, foco: Foco, acao: AcaoRegisto, agor
   if (d.diaSemTrabalho) return impedido("dia_sem_trabalho");
 
   const vazia = !d.inicio && !d.fim;
-  const omissao = soOmissao(d, cinema);
+  const omissao = soOmissao(d, cinema, fimNovoDiaDe(p));
   // Escrita à mão na folha: tem as duas horas, não são as predefinidas e o
   // registo rápido nunca lhe tocou.
   const aMao = !!d.inicio && !!d.fim && !omissao && !temRegisto(d);
@@ -682,7 +683,7 @@ export function classificarRegisto(p: Folha, foco: Foco, acao: AcaoRegisto, agor
 export function linhaDeNascenca(p: Folha, data: string): Dia | null {
   if (isCinema(p) || (p.dias ?? []).length !== 1) return null;
   const d = p.dias[0];
-  if (!d || d.diaSemTrabalho || d.data === data || !soOmissao(d, false)) return null;
+  if (!d || d.diaSemTrabalho || d.data === data || !soOmissao(d, false, fimNovoDiaDe(p))) return null;
   return d;
 }
 

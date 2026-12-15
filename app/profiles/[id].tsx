@@ -19,7 +19,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
-import { condComRegras } from "../../src/storage/condRegras";
 import { avisar } from "../../src/ui/avisar";
 import { clearNavGuard, setNavGuard } from "../../src/ui/navGuard";
 
@@ -930,18 +929,18 @@ export default function ProfileEditScreen() {
 
               <CondSection
                 mainTitle={t("cond_annual_title_ph_ads", { defaultValue: "CONDIÇÕES DE TRABALHO DE PUBLICIDADE" })}
-                hint={t("cond_boxes_hint", { defaultValue: "Caixas com título e texto (e imagem opcional) que saem na folha/PDF. Aplicam-se a projetos novos." })}
+                // Fora de Portugal guarda-se o modelo tal e qual; as horas e os ×
+                // acertam-se em cada folha nova (condRegras.ts) — diz-se aqui
+                hint={
+                  t("cond_boxes_hint", { defaultValue: "Caixas com título e texto (e imagem opcional) que saem na folha/PDF. Aplicam-se a projetos novos." }) +
+                  (preset.code === "pt" ? "" : " " + t("cond_model_region_hint", { defaultValue: "As frases do modelo sobre horas extra e recuperação ajustam-se, em cada folha nova, às regras do teu país e deste perfil." }))
+                }
                 tituloValue={p.condTitulo}
                 onTituloChange={(v) => setP({ ...p, condTitulo: v })}
                 boxes={p.condBoxes ?? []}
                 setBoxes={(next) => setP({ ...p, condBoxes: next })}
                 editing={editing}
-                // Fora de Portugal, o modelo já com as horas e os × da região
-                resetModel={() =>
-                  preset.code === "pt"
-                    ? defaultCondBoxes()
-                    : condComRegras(defaultCondBoxes(), { ...regrasAuto, ...multsPerfil(fxHE, preset.he) })
-                }
+                resetModel={defaultCondBoxes}
                 COLORS={COLORS}
                 styles={s}
               />

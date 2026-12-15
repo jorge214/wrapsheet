@@ -55,7 +55,7 @@ import { registarExportacaoPdf } from "../../src/lib/eventos";
 import { guardarDadosOuAdiar, lerDadosPendentes } from "../../src/storage/primeiraEntrada";
 import { confirmacaoDeDados, lerMarcasRapido, marcarDadosConfirmados, marcarPasso } from "../../src/storage/primeirosPassos";
 import { editarCampoDia } from "../../src/storage/diaEdicao";
-import { novoDia } from "../../src/storage/novoDia";
+import { fimNovoDiaDe, novoDia } from "../../src/storage/novoDia";
 import { semRegisto } from "../../src/storage/registoMarca";
 import { desnotarDiaEditado, notarDiaEditado } from "../../src/lib/lembrete";
 import { avisoDaEdicaoDeHoras } from "../../src/lib/lembreteDatas";
@@ -1138,6 +1138,7 @@ export default function ProjectEditor() {
         descricao: t("day_description_default", { defaultValue: "Filmagem" }),
         cinema: isCinema(p),
         regiaoPT: regionCode === "pt",
+        fim: isCinema(p) ? undefined : fimNovoDiaDe(p),
       });
       const next = semExemplo({ ...p, dias: [...p.dias, novo] });
       persist(next);
@@ -1385,7 +1386,7 @@ export default function ProjectEditor() {
     // valida horas
     const erros: string[] = [];
     p.dias.forEach((d, idx) => {
-      const labelDia = `Dia ${idx + 1} (${d.data || "sem data"})`;
+      const labelDia = `${t("day_n", { n: idx + 1 })} (${d.data || t("export_no_date", { defaultValue: "sem data" })})`;
       if (d.diaSemTrabalho) return;
       if (isCinema(p)) {
         // Folga sem horas é descanso: nada a validar. Um dia normal sem horas
@@ -1403,25 +1404,25 @@ export default function ProjectEditor() {
       const jantarMin = parseTimeToMinutes(d.jantarTrabalho);
 
       if (inicioMin === null)
-        erros.push(`${labelDia}: hora de início inválida (${d.inicio})`);
+        erros.push(`${labelDia}: ${t("export_bad_start", { defaultValue: "hora de início inválida" })} (${d.inicio || "—"})`);
       if (fimMin === null)
         // Entrada marcada e Saída por marcar (registo rápido): diz-se qual é o
         // dia e o que fazer, em vez de "hora de fim inválida ()". O dia
         // continua a travar a exportação, como antes.
         erros.push(
           avisoTurnoAbertoNoPdf(d, idx + 1, (k, o) => String(t(k, o as any))) ??
-            `${labelDia}: hora de fim inválida (${d.fim})`
+            `${labelDia}: ${t("export_bad_end", { defaultValue: "hora de fim inválida" })} (${d.fim || "—"})`
         );
       if (refMin === null)
-        erros.push(`${labelDia}: refeição inválida (${d.refeicaoTrabalho})`);
+        erros.push(`${labelDia}: ${t("export_bad_meal", { defaultValue: "refeição inválida" })} (${d.refeicaoTrabalho || "—"})`);
       if (jantarMin === null)
-        erros.push(`${labelDia}: jantar inválido (${d.jantarTrabalho})`);
+        erros.push(`${labelDia}: ${t("export_bad_dinner", { defaultValue: "jantar inválido" })} (${d.jantarTrabalho || "—"})`);
 
       // Fix #4: allow overnight shifts (fim < inicio) — engine handles them correctly.
       // Only reject a zero-duration day (fim === inicio).
       if (inicioMin !== null && fimMin !== null && fimMin === inicioMin) {
         erros.push(
-          `${labelDia}: a hora de início e fim são iguais (duração zero)`
+          `${labelDia}: ${t("export_zero_length", { defaultValue: "a hora de início e a de fim são iguais" })}`
         );
       }
     });
@@ -1510,7 +1511,7 @@ export default function ProjectEditor() {
       inicio: "08:00",
       refeicaoTrabalho: "00:00",
       jantarTrabalho: "00:00",
-      fim: "18:00",
+      fim: fimNovoDiaDe(p) ?? "18:00",
       meioDia: false,
       tempoTransporteMin: 0,
       diaSemTrabalho: false,
@@ -1656,7 +1657,7 @@ export default function ProjectEditor() {
     const p = projectRef.current!;
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
-      t("clear_project_msg", { defaultValue: "Apaga os dias, as horas, as notas e os dados da produção. O teu nome, NIF, IBAN e valores ficam." }),
+      t("clear_project_msg", { defaultValue: "Apaga o título, os dias, as horas, as notas e os dados da produção. Os impostos voltam aos da tua região. O teu nome, NIF, IBAN, salário e valores de horas extra ficam." }),
       async () => {
           const empty = folhaLimpa(p, {
             descricao: t("day_description_default"),
