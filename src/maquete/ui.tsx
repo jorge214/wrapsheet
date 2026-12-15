@@ -26,6 +26,7 @@ import {
 import { fmtMoney } from "../export/buildPdfHtml";
 import { useTheme } from "../theme/ThemeProvider";
 import { caminhoConvite, eFase2, ROTULO_ESTADO, type EstadoLugar } from "./dados";
+import type { TotaisFrente } from "./frente";
 
 type NomeIcone = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -191,7 +192,7 @@ export function Cabecalho({
           <Text style={{ fontSize: 28, fontWeight: "900", color: COLORS.text }}>{titulo}</Text>
           {!!subtitulo && <Text style={{ fontSize: 15, color: COLORS.sub, marginTop: 4 }}>{subtitulo}</Text>}
         </View>
-        {direita ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{direita}</View> : null}
+        {direita ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, flexShrink: 1, maxWidth: "100%" }}>{direita}</View> : null}
       </View>
     </View>
   );
@@ -227,6 +228,98 @@ export function Indicador({ rotulo, valor, cor, style }: { rotulo: string; valor
     <View style={[{ flexGrow: 1, flexBasis: 150, backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 16, padding: 14 }, style]}>
       <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>{rotulo}</Text>
       <Text style={{ color: cor ?? COLORS.text, fontSize: 24, fontWeight: "900", marginTop: 6 }} numberOfLines={1}>{valor}</Text>
+    </View>
+  );
+}
+
+/**
+ * O dinheiro da produtora, igual na lista, na produção e na folha da frente:
+ * em destaque o custo da equipa SEM IVA (antes de IRS e IVA); por baixo, em
+ * segundo plano, o que se transfere, o IRS e o IVA. As folhas devolvidas vão à
+ * parte ("por corrigir"), porque não entram em nenhum destes números.
+ */
+export function CustoEquipa({
+  totais: t,
+  detalhe,
+  pago = false,
+  compacto = false,
+  style,
+}: {
+  totais: Pick<TotaisFrente, "bruto" | "irs" | "iva" | "valorFinal" | "contadas" | "porCorrigir">;
+  /** Texto curto ao lado do rótulo (ex.: o departamento) */
+  detalhe?: string;
+  /** Tudo pago: o dinheiro já foi transferido */
+  pago?: boolean;
+  /** Dentro de um cartão (lista de produções): sem caixa própria */
+  compacto?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { COLORS } = useTheme();
+  const val = (n: number) => (t.contadas ? dinheiro(n) : "—");
+  const segundos: [string, string][] = [
+    [pago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal)],
+    [pago ? "IRS retido" : "IRS a reter", val(t.irs)],
+    ["IVA", val(t.iva)],
+  ];
+  const rotulo = (
+    <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4, flexShrink: 1 }}>
+      Custo da equipa (sem IVA){detalhe ? ` · ${detalhe}` : ""}
+    </Text>
+  );
+  const pc = t.porCorrigir;
+  const nFora = `${pc.folhas} ${pc.folhas === 1 ? "folha devolvida" : "folhas devolvidas"}`;
+  const corrigir = pc.folhas > 0 && !compacto && (
+    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 8, rowGap: 4, backgroundColor: COR.ambarFundo, borderColor: COR.ambarBorda, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 }}>
+      <Ionicons name="return-down-back" size={14} color={COR.ambar} />
+      <Text style={{ color: COR.ambar, fontSize: 13, fontWeight: "800", flexShrink: 1 }}>
+        Por corrigir: {dinheiro(pc.bruto)} sem IVA ({nFora}, fora dos totais)
+      </Text>
+      <TagFase2 />
+    </View>
+  );
+
+  if (compacto) {
+    return (
+      <View style={[{ gap: 8 }, style]}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 10 }}>
+          {rotulo}
+          <Text style={{ fontSize: 20, fontWeight: "900", color: COLORS.text }}>{val(t.bruto)}</Text>
+        </View>
+        <View style={{ gap: 3 }}>
+          {segundos.map(([r, v]) => (
+            <View key={r} style={{ flexDirection: "row", justifyContent: "space-between", gap: 10 }}>
+              <Text style={{ color: COLORS.sub, fontSize: 13 }}>{r}</Text>
+              <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "700" }}>{v}</Text>
+            </View>
+          ))}
+        </View>
+        {pc.folhas > 0 && (
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, backgroundColor: COR.ambarFundo, borderColor: COR.ambarBorda, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 }}>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={{ color: COR.ambar, fontSize: 13, fontWeight: "800" }}>Por corrigir</Text>
+              <Text style={{ color: COR.ambar, fontSize: 12 }}>{nFora}, fora dos totais</Text>
+            </View>
+            <Text style={{ color: COR.ambar, fontSize: 14, fontWeight: "900" }}>{dinheiro(pc.bruto)}</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+  return (
+    <View style={[{ backgroundColor: COLORS.card, borderColor: COLORS.text, borderWidth: 1.5, borderRadius: 16, padding: 18, gap: 12 }, style]}>
+      <View>
+        {rotulo}
+        <Text style={{ color: COLORS.text, fontSize: 36, fontWeight: "900", marginTop: 4 }} numberOfLines={1}>{val(t.bruto)}</Text>
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 32, rowGap: 10, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12 }}>
+        {segundos.map(([r, v]) => (
+          <View key={r}>
+            <Text style={{ color: COLORS.sub, fontSize: 13 }}>{r}</Text>
+            <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: "700", marginTop: 2 }}>{v}</Text>
+          </View>
+        ))}
+      </View>
+      {corrigir}
     </View>
   );
 }

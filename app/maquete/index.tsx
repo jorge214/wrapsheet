@@ -47,7 +47,7 @@ const PASSOS: { icone: NomeIcone; titulo: string; texto: string }[] = [
   {
     icone: "document-text-outline",
     titulo: "A produtora junta tudo",
-    texto: "Vê as folhas enviadas e tira a folha da frente (o modelo APTA): uma linha por técnico, totais por departamento.",
+    texto: "Vê as folhas enviadas e tira a folha da frente: uma linha por técnico, totais por departamento.",
   },
 ];
 

@@ -9,6 +9,7 @@ import React, { useState } from "react";
 import { Text, View } from "react-native";
 
 import {
+  codigoAnulado,
   encontrarPorCodigo,
   fmtPeriodo,
   funcaoDoLugar,
@@ -38,15 +39,19 @@ export default function MaqueteConvite() {
   );
 
   if (!achado) {
+    const anulado = codigoAnulado(producoes, codigo);
     return (
       <PaginaMaquete maxWidth={560}>
         {marca}
         <Cartao style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}>
           <Ionicons name="help-circle-outline" size={40} color={COLORS.sub} />
-          <Text style={{ fontSize: 20, fontWeight: "900", color: COLORS.text, textAlign: "center" }}>Convite não encontrado</Text>
+          <Text style={{ fontSize: 20, fontWeight: "900", color: COLORS.text, textAlign: "center" }}>
+            {anulado ? "Este convite já não é válido" : "Convite não encontrado"}
+          </Text>
           <Text style={{ fontSize: 15, color: COLORS.sub, textAlign: "center", lineHeight: 21 }}>
-            {codigo ? `Não há nenhum convite com o código ${codigo}.` : "Este link não traz código."} Confirme o link com quem
-            o mandou, ou escreva o código na app.
+            {anulado
+              ? `A produção cancelou o convite ${codigo}. Pede-lhe um link novo.`
+              : `${codigo ? `Não há nenhum convite com o código ${codigo}.` : "Este link não traz código."} Confirma o link com quem to mandou, ou escreve o código na app.`}
           </Text>
           <View style={{ marginTop: 6 }}>
             <Botao titulo="Escrever o código" icone="keypad-outline" onPress={() => ir("/maquete/tecnico")} />
@@ -77,7 +82,7 @@ export default function MaqueteConvite() {
 
       <Cartao style={{ padding: 22 }}>
         <Text style={{ fontSize: 13, fontWeight: "900", color: COLORS.sub, textTransform: "uppercase", letterSpacing: 0.4, textAlign: "center" }}>
-          Foi convidado para uma produção
+          Tens um convite para uma produção
         </Text>
         <Text style={{ fontSize: 28, fontWeight: "900", color: COLORS.text, textAlign: "center", marginTop: 8 }}>{producao.nome}</Text>
         <Text style={{ fontSize: 15, color: COLORS.sub, textAlign: "center", marginTop: 4 }}>
@@ -107,8 +112,8 @@ export default function MaqueteConvite() {
           <View style={{ marginTop: 20, flexDirection: "row", gap: 10, alignItems: "flex-start", backgroundColor: COLORS.bg, borderRadius: 12, padding: 12 }}>
             <Ionicons name="information-circle-outline" size={20} color={COLORS.sub} />
             <Text style={{ flex: 1, fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-              Este convite já foi aceite. Cada convite serve a uma pessoa só: se foi o próprio a aceitá-lo, a folha já
-              está na sua lista, na app.
+              Este convite já foi aceite. Cada convite serve a uma pessoa só: se foste tu a aceitá-lo, a folha já está
+              na tua lista, na app.
             </Text>
           </View>
         ) : (
@@ -122,11 +127,11 @@ export default function MaqueteConvite() {
           <View style={{ marginTop: 14, backgroundColor: COLORS.bg, borderRadius: 12, padding: 14, gap: 8 }}>
             <Text style={{ fontSize: 15, fontWeight: "800", color: COLORS.text }}>A conta é grátis</Text>
             <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-              Para entrar numa produção basta uma conta WrapSheet gratuita. Pode usar a app no iPhone ou no Android, ou
-              no computador, no site.
+              Para entrares numa produção basta uma conta WrapSheet gratuita. Podes usar a app no iPhone ou no Android,
+              ou no computador, no site.
             </Text>
             <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-              Depois de criar a conta, abra este link outra vez (ou escreva o código) e a folha da produção aparece já
+              Depois de criares a conta, abre este link outra vez (ou escreve o código) e a folha da produção aparece já
               com o nome do filme, a produtora e as datas.
             </Text>
             <View style={{ marginTop: 4 }}>
@@ -139,8 +144,8 @@ export default function MaqueteConvite() {
       <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", marginTop: 16, paddingHorizontal: 4 }}>
         <Ionicons name="lock-closed-outline" size={16} color={COLORS.sub} style={{ marginTop: 2 }} />
         <Text style={{ flex: 1, fontSize: 13, color: COLORS.sub, lineHeight: 19 }}>
-          Só você preenche a sua folha. A produtora não a vê enquanto a preenche: vê apenas o que enviar, quando
-          carregar em "Enviar à produção". Os outros técnicos nunca veem a sua folha.
+          Só tu preenches a tua folha. A produtora não a vê enquanto a preenches: vê apenas o que enviares, quando
+          carregares em "Enviar à produção". Os outros técnicos nunca veem a tua folha.
         </Text>
       </View>
     </PaginaMaquete>

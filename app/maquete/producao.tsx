@@ -1,14 +1,16 @@
 // app/maquete/producao.tsx  (?id=…  [&nova=1 logo a seguir a criar])
 //
 // MAQUETE "WrapSheet Produção" — lado da PRODUTORA: uma produção. Dados da
-// produção, resumo (lugares, enviadas, em falta, total das folhas) e, por
-// departamento, os lugares com o estado, a versão enviada e o convite.
+// produção, resumo (custo da equipa sem IVA, lugares, enviadas, em falta) e,
+// por departamento, os lugares com o estado, a versão enviada e o convite.
+// "Lembrar quem falta" prepara a mensagem; em cada lugar há "Trocar pessoa" e
+// "Cancelar convite" (o código antigo deixa de funcionar e nasce outro).
 //
 // A produtora só vê o que foi ENVIADO (nunca a folha que o técnico está a
 // preencher) — por isso aqui nunca aparece "Alterações por enviar".
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import { Image, Platform, Text, View } from "react-native";
 
 import {
@@ -24,15 +26,17 @@ import {
   type Producao,
 } from "../../src/maquete/dados";
 import { useProducao } from "../../src/maquete/estado";
-import { frenteDoDepartamento, resumoProducao } from "../../src/maquete/frente";
+import { foraDoTotal, frenteDoDepartamento, linhaDaFrente, resumoProducao } from "../../src/maquete/frente";
 import { frenteHtml } from "../../src/maquete/frenteHtml";
 import { imprimirHtml } from "../../src/maquete/imprimir";
+import { JanelaConvite, JanelaLembrete, type AcaoConvite } from "../../src/maquete/janelas";
 import {
   Botao,
   Cabecalho,
   Cartao,
   COR,
   copiarTexto,
+  CustoEquipa,
   dinheiro,
   Etiqueta,
   EstadoChip,
@@ -60,6 +64,8 @@ export default function MaqueteProducao() {
   const toast = useToast();
   const { COLORS } = useTheme();
   const wide = useIsWide();
+  const [lembrar, setLembrar] = useState(false);
+  const [acao, setAcao] = useState<AcaoConvite | null>(null);
 
   if (!p) {
     return (
@@ -77,6 +83,7 @@ export default function MaqueteProducao() {
   }
 
   const r = resumoProducao(p);
+  const tudoPago = r.lugares > 0 && r.porEstado.paga === r.lugares;
   const href = `/maquete/frente?id=${encodeURIComponent(p.id)}`;
 
   async function copiarLink(l: Lugar) {
@@ -85,7 +92,15 @@ export default function MaqueteProducao() {
   }
 
   return (
-    <PaginaMaquete sobreposto={toast.elemento}>
+    <PaginaMaquete
+      sobreposto={
+        <>
+          {toast.elemento}
+          {lembrar && <JanelaLembrete p={p} onFechar={() => setLembrar(false)} />}
+          {acao && <JanelaConvite p={p} acao={acao} onFechar={() => setAcao(null)} />}
+        </>
+      }
+    >
       <Cabecalho
         titulo={p.nome}
         subtitulo={`${p.produtora} · ${fmtPeriodo(p.inicio, p.fim)}`}
@@ -95,6 +110,9 @@ export default function MaqueteProducao() {
           <>
             <Botao titulo="Folha da frente" icone="list-outline" onPress={() => ir(href)} />
             <Botao titulo="Tirar PDF" icone="download-outline" tipo="contorno" onPress={() => imprimirHtml(frenteHtml(p))} />
+            {r.emFalta > 0 && (
+              <Botao titulo="Lembrar quem falta" icone="chatbubble-ellipses-outline" tipo="contorno" onPress={() => setLembrar(true)} />
+            )}
           </>
         }
       />
@@ -113,14 +131,16 @@ export default function MaqueteProducao() {
       )}
 
       {/* ── Resumo ── */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      <CustoEquipa totais={r.totais} pago={tudoPago} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
         <Indicador rotulo="Lugares" valor={String(r.lugares)} style={wide ? null : { flexBasis: 140 }} />
         <Indicador rotulo="Folhas enviadas" valor={String(r.enviadas)} style={wide ? null : { flexBasis: 140 }} />
         <Indicador rotulo="Em falta" valor={String(r.emFalta)} cor={r.emFalta ? COR.ambar : undefined} style={wide ? null : { flexBasis: 140 }} />
-        <Indicador rotulo="Total das folhas" valor={r.enviadas ? dinheiro(r.totalAPagar) : "—"} style={{ flexBasis: wide ? 200 : 140 }} />
       </View>
       <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 8, lineHeight: 18 }}>
-        O total das folhas soma o valor final (com IRS e IVA) da última versão que cada técnico enviou, incluindo as que já foram pagas.
+        O custo da equipa soma a última versão que cada técnico enviou, antes de IRS e IVA, incluindo as folhas já
+        pagas. O que se transfere é esse valor menos o IRS e mais o IVA. As folhas devolvidas só contam quando
+        voltarem corrigidas.
       </Text>
       {r.temFase2 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -143,7 +163,7 @@ export default function MaqueteProducao() {
 
       {/* ── Departamentos ── */}
       {p.departamentos.map((d) => (
-        <BlocoDepartamento key={d.id} p={p} d={d} wide={wide} copiarLink={copiarLink} />
+        <BlocoDepartamento key={d.id} p={p} d={d} wide={wide} copiarLink={copiarLink} agir={setAcao} />
       ))}
       {p.departamentos.length === 0 && (
         <Cartao style={{ marginTop: 18 }}>
@@ -207,11 +227,13 @@ function BlocoDepartamento({
   d,
   wide,
   copiarLink,
+  agir,
 }: {
   p: Producao;
   d: Departamento;
   wide: boolean;
   copiarLink: (l: Lugar) => void;
+  agir: (a: AcaoConvite) => void;
 }) {
   const { COLORS } = useTheme();
   const t = frenteDoDepartamento(p, d.id)?.totais;
@@ -229,16 +251,19 @@ function BlocoDepartamento({
       />
       <Cartao style={{ padding: 0, overflow: "hidden" }}>
         {d.lugares.map((l, i) => (
-          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} />
+          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} agir={agir} />
         ))}
         {d.lugares.length === 0 && <Text style={{ color: COLORS.sub, padding: 16 }}>Sem lugares.</Text>}
         {t && (
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", backgroundColor: COLORS.bg, borderTopWidth: 1, borderTopColor: COLORS.border, paddingHorizontal: 16, paddingVertical: 10 }}>
             <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "700" }}>
               {t.comFolha} de {t.lugares} {t.lugares === 1 ? "folha enviada" : "folhas enviadas"}
+              {t.porCorrigir.folhas > 0 && (
+                <Text style={{ color: COR.ambar }}> · por corrigir: {dinheiro(t.porCorrigir.bruto)}</Text>
+              )}
             </Text>
             <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: "900" }}>
-              Total {d.nome}: {t.comFolha ? dinheiro(t.valorFinal) : "—"}
+              Custo {d.nome} (sem IVA): {t.contadas ? dinheiro(t.bruto) : "—"}
             </Text>
           </View>
         )}
@@ -256,6 +281,7 @@ function LinhaLugar({
   wide,
   primeira,
   copiarLink,
+  agir,
 }: {
   p: Producao;
   l: Lugar;
@@ -263,6 +289,7 @@ function LinhaLugar({
   wide: boolean;
   primeira: boolean;
   copiarLink: (l: Lugar) => void;
+  agir: (a: AcaoConvite) => void;
 }) {
   const { COLORS } = useTheme();
   const env = ultimoEnvio(l);
@@ -301,6 +328,11 @@ function LinhaLugar({
             ? "Aceitou o convite; ainda não enviou a folha"
             : "Ainda não aceitou o convite"}
       </Text>
+      {env && foraDoTotal(l.estado) && (
+        <Text style={{ color: COR.ambar, fontSize: 13, fontWeight: "800" }}>
+          Por corrigir: {dinheiro(linhaDaFrente(env.folha).bruto)} sem IVA, fora dos totais
+        </Text>
+      )}
       {l.estado === "devolvida" && !!l.notaDevolucao && (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start", backgroundColor: COR.ambarFundo, borderColor: COR.ambarBorda, borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5, alignSelf: "flex-start" }}>
           <Ionicons name="chatbox-ellipses-outline" size={13} color={COR.ambar} style={{ marginTop: 1 }} />
@@ -315,7 +347,7 @@ function LinhaLugar({
     <View style={{ gap: 6, flex: wide ? 1.3 : undefined, minWidth: 0 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ color: COLORS.sub, fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>Convite</Text>
-        <Text selectable style={{ fontFamily: MONO, fontSize: 15, fontWeight: "900", letterSpacing: 2, color: conviteAberto ? COLORS.text : COLORS.sub }}>
+        <Text selectable style={{ fontFamily: MONO, fontSize: 15, fontWeight: "900", letterSpacing: 2, color: conviteAberto ? COLORS.text : COLORS.sub, textDecorationLine: l.conviteFechado ? "line-through" : "none" }}>
           {l.codigo}
         </Text>
       </View>
@@ -325,7 +357,15 @@ function LinhaLugar({
           <LinkTexto texto="Ver convite" cor={COLORS.sub} onPress={() => ir(caminhoConvite(l.codigo))} />
         </View>
       ) : (
-        <Text style={{ color: COLORS.sub, fontSize: 12 }}>Já usado</Text>
+        <Text style={{ color: COLORS.sub, fontSize: 12 }}>
+          {l.conviteFechado ? "Cancelado. A folha enviada fica na produção." : "Já usado"}
+        </Text>
+      )}
+      {!l.conviteFechado && (
+        <View style={{ flexDirection: "row", columnGap: 14, rowGap: 6, flexWrap: "wrap" }}>
+          <LinkTexto texto="Trocar pessoa" cor={COLORS.sub} onPress={() => agir({ modo: "trocar", lugar: l, indice })} />
+          <LinkTexto texto="Cancelar convite" cor={COLORS.sub} onPress={() => agir({ modo: "cancelar", lugar: l, indice })} />
+        </View>
       )}
     </View>
   );

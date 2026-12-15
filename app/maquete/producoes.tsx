@@ -15,7 +15,7 @@ import {
   Cartao,
   COR,
   corDoEstado,
-  dinheiro,
+  CustoEquipa,
   Etiqueta,
   ir,
   LinkTexto,
@@ -173,15 +173,13 @@ function CartaoProducao({ p }: { p: Producao }) {
         )}
       </View>
 
-      {/* Total */}
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 10, marginTop: "auto" as any }}>
-        <Text style={{ fontSize: 12, fontWeight: "900", color: COLORS.sub, textTransform: "uppercase", letterSpacing: 0.4 }}>
-          {tudoPago ? "Total pago" : "Total das folhas"}
-        </Text>
-        <Text style={{ fontSize: 18, fontWeight: "900", color: tudoPago ? COR.verde : COLORS.text }}>
-          {r.enviadas ? dinheiro(r.totalAPagar) : "—"}
-        </Text>
-      </View>
+      {/* Dinheiro */}
+      <CustoEquipa
+        compacto
+        totais={r.totais}
+        pago={tudoPago}
+        style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 10, marginTop: "auto" as any }}
+      />
     </Cartao>
   );
 }

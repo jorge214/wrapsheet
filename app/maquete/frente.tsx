@@ -3,7 +3,7 @@
 // MAQUETE "WrapSheet Produção" — FOLHA DA FRENTE (lado da produtora).
 // /maquete/frente?id=<produção>&dep=<departamento opcional>
 //
-// Uma linha por técnico, as colunas do modelo APTA 2020, com os valores da
+// Uma linha por técnico, as colunas da folha de papel, com os valores da
 // ÚLTIMA versão ENVIADA (a produtora nunca vê a folha "ao vivo"). Os números
 // vêm todos de src/maquete/frente.ts (que soma o que o motor calculou); aqui
 // só se mostram. No computador é uma tabela larga; no telemóvel, cartões.
@@ -28,6 +28,7 @@ import {
 } from "../../src/maquete/dados";
 import { useProducao } from "../../src/maquete/estado";
 import {
+  foraDoTotal,
   frenteDaProducao,
   frenteDoDepartamento,
   type FrenteDepartamento,
@@ -41,11 +42,12 @@ import {
   Botao,
   Cabecalho,
   Cartao,
+  COR,
   cursorWeb,
+  CustoEquipa,
   dinheiro,
   EstadoChip,
   Etiqueta,
-  Indicador,
   ir,
   LinkTexto,
   PaginaMaquete,
@@ -60,7 +62,7 @@ type Cores = ReturnType<typeof useTheme>["COLORS"];
 const pct = (n: number) => `${fmtNum(n, Number.isInteger(n) ? 0 : 1)} %`;
 const dias = (n: number) => fmtNum(n, Number.isInteger(n) ? 0 : 1);
 
-// ─── Colunas da tabela (as do modelo APTA 2020) ───────────────────────────────
+// ─── Colunas da tabela (as da folha da frente em papel) ───────────────────────
 
 type Coluna = {
   rotulo: string;
@@ -181,8 +183,8 @@ export default function FolhaDaFrente() {
       />
 
       <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20, marginBottom: 4, maxWidth: 820 }}>
-        Uma linha por técnico, com as colunas do modelo APTA. Os valores são os da última folha que cada técnico
-        enviou. Quem ainda não enviou aparece com o estado e sem valores.
+        Uma linha por técnico, com os valores da última folha que cada um enviou. Quem ainda não enviou aparece com o
+        estado e sem valores. As folhas devolvidas aparecem a cinzento e não entram nos totais.
       </Text>
 
       {/* ── Filtros ── */}
@@ -207,6 +209,9 @@ export default function FolhaDaFrente() {
         </View>
       </View>
 
+      {/* ── O número que interessa à produtora ── */}
+      <CustoEquipa totais={t} detalhe={depId ? nomeDep : undefined} style={{ marginTop: 18 }} />
+
       {/* ── Cabeçalho da folha (como no papel) ── */}
       <RotuloSecao texto="Cabeçalho" />
       <CabecalhoFolha prod={prod} departamento={depId ? nomeDep : "Todos"} periodo={periodo} COLORS={COLORS} />
@@ -219,6 +224,9 @@ export default function FolhaDaFrente() {
             direita={
               <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "700" }}>
                 {b.totais.comFolha} de {b.totais.lugares} folhas enviadas
+                {b.totais.porCorrigir.folhas > 0 && (
+                  <Text style={{ color: COR.ambar }}> · por corrigir: {dinheiro(b.totais.porCorrigir.bruto)} sem IVA</Text>
+                )}
               </Text>
             }
           />
@@ -234,21 +242,14 @@ export default function FolhaDaFrente() {
       {!dados.umDep && dados.blocos.length > 0 && (
         <>
           <RotuloSecao texto="Total da produção" />
-          {/* Total geral por coluna, como no modelo APTA: um "departamento" sem
-              linhas, só com a linha dos totais (rótulo "Total geral") */}
+          {/* Total geral por coluna: um "departamento" sem linhas, só com a
+              linha dos totais (rótulo "Total geral") */}
           {largo ? (
             <TabelaDepartamento bloco={{ depId: "__geral", departamento: "geral", linhas: [], totais: t }} COLORS={COLORS} onAbrir={abrirFolha} />
           ) : (
             <CartoesDepartamento bloco={{ depId: "__geral", departamento: "geral", linhas: [], totais: t }} COLORS={COLORS} onAbrir={abrirFolha} />
           )}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
-            <Indicador rotulo="Folhas enviadas" valor={`${t.comFolha} de ${t.lugares}`} />
-            <Indicador rotulo="Antes de IRS e IVA" valor={dinheiro(t.bruto)} />
-            <Indicador rotulo="IRS" valor={dinheiro(t.irs)} />
-            <Indicador rotulo="IVA" valor={dinheiro(t.iva)} />
-            <Indicador rotulo="Valor final" valor={dinheiro(t.valorFinal)} />
-          </View>
-          <ResumoPorDepartamento blocos={dados.blocos} totais={t} COLORS={COLORS} />
+          <ResumoPorDepartamento blocos={dados.blocos} totais={t} COLORS={COLORS} largo={largo} />
         </>
       )}
 
@@ -263,10 +264,11 @@ export default function FolhaDaFrente() {
               departamentos, a última página leva também o total da produção.
             </Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
-              No topo vai o nome (ou o logótipo) da produção. O logótipo da APTA não entra — ainda está por decidir.
+              No topo vai o nome (ou o logótipo) da produção.
             </Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
-              Valor final = total − IRS + IVA, exatamente o mesmo número que está na folha de cada técnico.
+              Custo da equipa = o valor das folhas antes de IRS e IVA. A transferir = custo − IRS + IVA, a soma dos
+              valores finais que estão na folha de cada técnico.
             </Text>
           </View>
         </View>
@@ -434,6 +436,7 @@ function LinhaTabela({
   textoCel: (c: Coluna, s: string, estilo?: object) => React.ReactElement;
 }) {
   const v = l.valores;
+  const fora = !!v && foraDoTotal(l.estado);
   const conteudo = (
     <>
       {celula(COLUNAS[0], textoCel(COLUNAS[0], String(l.n), { color: COLORS.sub }))}
@@ -447,13 +450,14 @@ function LinhaTabela({
             {l.versao != null && l.versao > 1 && <Etiqueta texto={`v${l.versao}`} cor={COLORS.sub} />}
             {eFase2(l.estado) && <TagFase2 />}
           </View>
+          {fora && <Text style={{ color: COR.ambar, fontSize: 12, fontWeight: "800" }}>Por corrigir, fora do total</Text>}
         </View>
       )}
       {celula(COLUNAS[2], <Text style={{ fontSize: 13, color: COLORS.text }} numberOfLines={2}>{l.funcao || "—"}</Text>)}
       {v
         ? textosValores(v).map((s, i) => (
             <React.Fragment key={i}>
-              {celula(COLUNAS[i + 3], textoCel(COLUNAS[i + 3], s, i === 12 ? { fontWeight: "900" } : undefined))}
+              {celula(COLUNAS[i + 3], textoCel(COLUNAS[i + 3], s, fora ? { color: COLORS.sub } : i === 12 ? { fontWeight: "900" } : undefined))}
             </React.Fragment>
           ))
         : COLUNAS.slice(3).map((c) => (
@@ -501,6 +505,9 @@ function CartoesDepartamento({
                 </View>
                 {!!l.funcao && <Text style={{ fontSize: 13, color: COLORS.sub }}>{l.funcao}</Text>}
                 <EstadoChip estado={l.estado} />
+                {v && foraDoTotal(l.estado) && (
+                  <Text style={{ color: COR.ambar, fontSize: 13, fontWeight: "800" }}>Por corrigir: {dinheiro(v.bruto)} sem IVA, fora do total</Text>
+                )}
               </View>
               {v && <Ionicons name="chevron-forward" size={18} color={COLORS.sub} />}
             </View>
@@ -559,10 +566,11 @@ function CartoesDepartamento({
             ["Recuperação", dinheiro(bloco.totais.hr)],
           ]}
         />
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", borderTopWidth: 1, borderColor: COLORS.border, paddingTop: 10, marginTop: 10 }}>
-          <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase" }}>Valor final</Text>
-          <Text style={{ color: COLORS.text, fontSize: 20, fontWeight: "900" }}>{dinheiro(bloco.totais.valorFinal)}</Text>
-        </View>
+        <CustoEquipa
+          compacto
+          totais={bloco.totais}
+          style={{ borderTopWidth: 1, borderColor: COLORS.border, paddingTop: 10, marginTop: 10 }}
+        />
       </Cartao>
     </View>
   );
@@ -583,7 +591,13 @@ function Grelha({ itens, COLORS }: { itens: [string, string][]; COLORS: Cores })
 }
 
 /** O total de cada departamento e o total geral, numa tabela curta. */
-function ResumoPorDepartamento({ blocos, totais, COLORS }: { blocos: FrenteDepartamento[]; totais: TotaisFrente; COLORS: Cores }) {
+function ResumoPorDepartamento({ blocos, totais, COLORS, largo }: { blocos: FrenteDepartamento[]; totais: TotaisFrente; COLORS: Cores; largo: boolean }) {
+  const colunas: [string, number, "left" | "right"][] = [
+    ["Departamento", 1.4, "left"],
+    ["Enviadas", 1, "right"],
+    ["Custo (sem IVA)", 1.3, "right"],
+    ...(largo ? ([["A transferir", 1.3, "right"]] as [string, number, "right"][]) : []),
+  ];
   const linha = (nome: string, t: TotaisFrente, forte = false) => (
     <View
       key={nome}
@@ -599,15 +613,16 @@ function ResumoPorDepartamento({ blocos, totais, COLORS }: { blocos: FrenteDepar
     >
       <Text style={{ flex: 1.4, fontSize: 14, fontWeight: forte ? "900" : "700", color: COLORS.text }} numberOfLines={1}>{nome}</Text>
       <Text style={{ flex: 1, fontSize: 13, color: COLORS.sub, textAlign: "right" }} numberOfLines={1}>{t.comFolha} de {t.lugares}</Text>
-      <Text style={{ flex: 1.3, fontSize: 14, fontWeight: forte ? "900" : "700", color: COLORS.text, textAlign: "right" }} numberOfLines={1}>{dinheiro(t.valorFinal)}</Text>
+      <Text style={{ flex: 1.3, fontSize: 14, fontWeight: forte ? "900" : "700", color: COLORS.text, textAlign: "right" }} numberOfLines={1}>{dinheiro(t.bruto)}</Text>
+      {largo && <Text style={{ flex: 1.3, fontSize: 14, color: COLORS.sub, textAlign: "right" }} numberOfLines={1}>{dinheiro(t.valorFinal)}</Text>}
     </View>
   );
   return (
     <Cartao style={{ padding: 0, marginTop: 10, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", paddingVertical: 10, paddingHorizontal: 14, gap: 8 }}>
-        {[["Departamento", 1.4, "left"], ["Enviadas", 1, "right"], ["Valor final", 1.3, "right"]].map(([r, f, a]) => (
-          <Text key={r as string} style={{ flex: f as number, color: COLORS.sub, fontSize: 11, fontWeight: "900", textTransform: "uppercase", textAlign: a as any }}>
-            {r as string}
+        {colunas.map(([r, f, a]) => (
+          <Text key={r} style={{ flex: f, color: COLORS.sub, fontSize: 11, fontWeight: "900", textTransform: "uppercase", textAlign: a }}>
+            {r}
           </Text>
         ))}
       </View>

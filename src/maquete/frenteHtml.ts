@@ -1,12 +1,13 @@
 // src/maquete/frenteHtml.ts
 //
 // HTML da FOLHA DA FRENTE para PDF (maquete "WrapSheet Produção"): A4
-// DEITADO, uma página por departamento, as colunas do modelo APTA 2020 e os
-// totais no fundo. Produção inteira: no fim, um bloco com o
-// total de cada departamento e o total geral.
+// DEITADO, uma página por departamento, uma linha por técnico e os totais no
+// fundo. Produção inteira: no fim, um bloco com o total de cada departamento
+// e o total geral. O número em destaque é o custo da equipa (sem IVA); as
+// folhas devolvidas aparecem a cinzento e ficam fora dos totais.
 //
-// O logótipo da APTA NÃO entra (decisão pendente): no topo vai o logótipo da
-// produção, ou o nome dela numa caixa quando não há logótipo.
+// No topo vai o logótipo da produção, ou o nome dela numa caixa quando não
+// há logótipo.
 //
 // Tudo o que vem de fora passa pelo escapeHtml; dinheiro pelo fmtMoney.
 // Sem <script> (se um dia houver: barras das regex DUPLICADAS — ver CLAUDE.md).
@@ -21,6 +22,7 @@ import {
   type Producao,
 } from "./dados";
 import {
+  foraDoTotal,
   frenteDaProducao,
   frenteDoDepartamento,
   type FrenteDepartamento,
@@ -28,7 +30,7 @@ import {
   type TotaisFrente,
 } from "./frente";
 
-/** Cabeçalhos das colunas, pela ordem do modelo APTA 2020. */
+/** Cabeçalhos das colunas, pela ordem da folha da frente em papel. */
 export const COLUNAS_FRENTE = [
   "Nº", "Nome", "Função", "Salário dia", "Dias", "Valor", "Refeição", "Viatura",
   "Material", "Telefone", "Hora extra A", "Hora extra B", "Hora de recuperação",
@@ -70,8 +72,19 @@ table.frente { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .frente .estado { display: block; font-size: 7px; color: #6b6e75; font-weight: 700; }
 .frente tr.total td { background: #eceef2; font-weight: 900; border-top: 1.5px solid #1c1c1e; }
 .frente td.final { font-weight: 900; }
+.frente tr.fora td, .frente tr.fora td.final { color: #9a9da4; font-weight: 400; }
+.frente tr.fora .estado { color: #8a5a00; white-space: normal; }
+.custo { display: flex; align-items: stretch; margin-top: 8px; border: 1.5px solid #1c1c1e; border-radius: 6px; overflow: hidden; }
+.custo > div { padding: 5px 10px; border-left: 1px solid #c9cbd1; }
+.custo > div:first-child { border-left: none; background: #1c1c1e; color: #fff; min-width: 210px; }
+.custo .r { display: block; font-size: 7.5px; font-weight: 800; color: #6b6e75; }
+.custo > div:first-child .r { color: #d5d6da; }
+.custo .v { font-size: 10.5px; font-weight: 700; }
+.custo > div:first-child .v { font-size: 17px; font-weight: 900; }
+.custo > div.corrigir { background: #fff4e0; }
+.custo > div.corrigir .r, .custo > div.corrigir .v { color: #8a5a00; }
 .frente.geral { margin-top: 10px; }
-.resumo { margin-top: 14px; width: 60%; border-collapse: collapse; }
+.resumo { margin-top: 10px; width: 75%; border-collapse: collapse; }
 .resumo th, .resumo td { border: 1px solid #c9cbd1; padding: 4px 6px; font-size: 9px; }
 .resumo th { background: #1c1c1e; color: #fff; text-align: left; font-size: 8px; }
 .resumo td.n { text-align: right; }
@@ -107,11 +120,12 @@ function linhaTotais(rotulo: string, t: TotaisFrente): string {
 
 function tabelaDepartamento(b: FrenteDepartamento): string {
   const linhas = b.linhas.map((l) => {
-    const nome = `${e(l.nome)}${l.valores ? (l.versao && l.versao > 1 ? ` <span class="estado">v${l.versao}</span>` : "") : `<span class="estado">${e(ROTULO_ESTADO[l.estado])} · sem folha enviada</span>`}`;
+    const fora = !!l.valores && foraDoTotal(l.estado);
+    const nome = `${e(l.nome)}${fora ? `<span class="estado">Por corrigir · fora do total</span>` : l.valores ? (l.versao && l.versao > 1 ? ` <span class="estado">v${l.versao}</span>` : "") : `<span class="estado">${e(ROTULO_ESTADO[l.estado])} · sem folha enviada</span>`}`;
     const valores = l.valores
       ? celulasValores(l.valores)
       : Array.from({ length: 13 }, () => `<td class="vazio">${TRACO}</td>`).join("");
-    return `<tr><td class="c">${l.n}</td><td class="t">${nome}</td><td class="t">${e(l.funcao) || TRACO}</td>${valores}</tr>`;
+    return `<tr${fora ? ` class="fora"` : ""}><td class="c">${l.n}</td><td class="t">${nome}</td><td class="t">${e(l.funcao) || TRACO}</td>${valores}</tr>`;
   }).join("");
   return `<table class="frente">${colgroup()}
     <thead><tr>${COLUNAS_FRENTE.map((c) => `<th>${e(c)}</th>`).join("")}</tr></thead>
@@ -145,7 +159,22 @@ function cabecalho(p: Producao, departamento: string, periodo: Periodo | undefin
 const rodape = (n: number, total: number) =>
   `<div class="rodape"><span>MAQUETE · dados de exemplo · WrapSheet Produção</span><span>Página ${n} de ${total}</span></div>`;
 
-/** O total geral por coluna (como no modelo APTA), com as mesmas colunas da tabela. */
+/** O número em destaque (custo sem IVA) e, em segundo plano, o resto. */
+function blocoCusto(rotulo: string, t: TotaisFrente): string {
+  const campo = (r: string, v: string, classe = "") =>
+    `<div${classe ? ` class="${classe}"` : ""}><span class="r">${e(r)}</span><span class="v">${v}</span></div>`;
+  const val = (n: number) => (t.contadas ? din(n) : TRACO);
+  const pc = t.porCorrigir;
+  return `<div class="custo">
+    ${campo(`Custo da equipa (sem IVA) · ${rotulo}`, val(t.bruto))}
+    ${campo("A transferir aos técnicos", val(t.valorFinal))}
+    ${campo("IRS a reter", val(t.irs))}
+    ${campo("IVA", val(t.iva))}
+    ${pc.folhas ? campo(`Por corrigir (fora dos totais) · ${pc.folhas} ${pc.folhas === 1 ? "folha" : "folhas"}`, `${din(pc.bruto)} sem IVA`, "corrigir") : ""}
+  </div>`;
+}
+
+/** O total geral por coluna, com as mesmas colunas da tabela. */
 function tabelaTotalGeral(t: TotaisFrente): string {
   return `<table class="frente geral">${colgroup()}
     <thead><tr>${COLUNAS_FRENTE.map((c) => `<th>${e(c)}</th>`).join("")}</tr></thead>
@@ -154,13 +183,12 @@ function tabelaTotalGeral(t: TotaisFrente): string {
 }
 
 function resumoGeral(blocos: FrenteDepartamento[], t: TotaisFrente): string {
-  const linhas = blocos.map((b) =>
-    `<tr><td>${e(b.departamento)}</td><td class="n">${b.totais.comFolha} de ${b.totais.lugares}</td><td class="n">${din(b.totais.bruto)}</td><td class="n">${din(b.totais.valorFinal)}</td></tr>`
-  ).join("");
+  const linha = (nome: string, x: TotaisFrente, classe = "") =>
+    `<tr${classe ? ` class="${classe}"` : ""}><td>${e(nome)}</td><td class="n">${x.comFolha} de ${x.lugares}</td><td class="n">${din(x.bruto)}</td><td class="n">${din(x.valorFinal)}</td><td class="n">${din(x.irs)}</td><td class="n">${din(x.iva)}</td><td class="n">${x.porCorrigir.folhas ? din(x.porCorrigir.bruto) : TRACO}</td></tr>`;
   return `<table class="resumo">
-    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Total (antes de IRS e IVA)</th><th>Valor final</th></tr></thead>
-    <tbody>${linhas}
-      <tr class="total"><td>Total geral</td><td class="n">${t.comFolha} de ${t.lugares}</td><td class="n">${din(t.bruto)}</td><td class="n">${din(t.valorFinal)}</td></tr>
+    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Custo (sem IVA)</th><th>A transferir</th><th>IRS a reter</th><th>IVA</th><th>Por corrigir (fora)</th></tr></thead>
+    <tbody>${blocos.map((b) => linha(b.departamento, b.totais)).join("")}
+      ${linha("Total geral", t, "total")}
     </tbody></table>`;
 }
 
@@ -183,7 +211,8 @@ export function frenteHtml(producao: Producao, o: OpcoesFrenteHtml = {}): string
     return `<section class="pagina">
       ${cabecalho(producao, b.departamento, o.periodo, emitido)}
       ${tabelaDepartamento(b)}
-      ${ultima && fp && blocos.length > 1 ? tabelaTotalGeral(fp.totais) + resumoGeral(blocos, fp.totais) : ""}
+      ${blocoCusto(b.departamento, b.totais)}
+      ${ultima && fp && blocos.length > 1 ? tabelaTotalGeral(fp.totais) + blocoCusto("produção inteira", fp.totais) + resumoGeral(blocos, fp.totais) : ""}
       ${rodape(i + 1, blocos.length)}
     </section>`;
   });
