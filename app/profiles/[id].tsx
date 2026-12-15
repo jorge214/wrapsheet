@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import { condComRegras } from "../../src/storage/condRegras";
 import { avisar } from "../../src/ui/avisar";
 import { clearNavGuard, setNavGuard } from "../../src/ui/navGuard";
 
@@ -53,6 +54,7 @@ import {
   multsPerfil,
   paraHoraNormal,
   pareceHoraNormal,
+  regrasHEPerfil,
   perfilParaEditar,
   perfilParaGravar,
   taxaAutoPerfil,
@@ -388,8 +390,8 @@ export default function ProfileEditScreen() {
   // Taxa de HE GRAVADA que já não é a que a escolha "hora normal" daria hoje
   // (ver heDesatualizado): o ecrã fica por guardar e diz porquê.
   const [heVelho, setHeVelho] = useState<ReturnType<typeof heDesatualizado>>(null);
-  const [preset, setPreset] = useState<{ IRS_percent: number; IVA_percent: number; taxIncome: string; taxVat: string; sym: string; he: BaseRegiaoHE }>({
-    IRS_percent: 0, IVA_percent: 0, taxIncome: "IRS", taxVat: "IVA", sym: "€", he: BASE_HE_PT,
+  const [preset, setPreset] = useState<{ IRS_percent: number; IVA_percent: number; taxIncome: string; taxVat: string; sym: string; code: string; he: BaseRegiaoHE }>({
+    IRS_percent: 0, IVA_percent: 0, taxIncome: "IRS", taxVat: "IVA", sym: "€", code: "pt", he: BASE_HE_PT,
   });
 
   useEffect(() => {
@@ -404,6 +406,7 @@ export default function ProfileEditScreen() {
           taxIncome: pr?.taxLabels?.incomeTax ?? "IRS",
           taxVat: pr?.taxLabels?.vat ?? "IVA",
           sym: pr?.currencySymbol ?? "€",
+          code: pr?.code ?? "pt",
           // Horário base e multiplicadores que a região dá às folhas novas:
           // é deles que saem os valores automáticos das horas extra
           he: baseRegiaoHE(pr),
@@ -631,6 +634,7 @@ export default function ProfileEditScreen() {
     const m = multsPerfil(fxHE, preset.he);
     return qual === "HEA" ? m.multHEA : qual === "HEB" ? m.multHEB : m.multHR;
   };
+  const regrasAuto = regrasHEPerfil(fxHE, preset.he);
   const horaNormal = horaNormalPerfil(fxHE, preset.he);
   const phHE = (qual: "HEA" | "HEB" | "HR") => {
     const v = taxaAutoPerfil(fxHE, preset.he, qual);
@@ -916,11 +920,12 @@ export default function ProfileEditScreen() {
               <Text style={s.fieldHint}>
                 {t("overtime_rules_hint", { defaultValue: "A partir de que hora se cobra horas extra e/ou de recuperação. A predefinição é igual ao PDF." })}
               </Text>
-              {/* Vazio, a folha nova usa o horário base da REGIÃO (PT 11, IT 10,
-                  ES/DE 8) — o mesmo da conta da hora normal lá em cima. */}
+              {/* Vazio, a folha nova usa o horário base e o início das horas
+                  extra da REGIÃO (PT 11 h e 12.ª/19.ª hora, IT 10 h e 11.ª/15.ª…):
+                  o cinzento é o que o createProject vai gravar. */}
               <NumField label={t("cond_base_hours", { defaultValue: "Horário Base" })} value={fixas.hDia} editing={editing} placeholder={multReg(preset.he.H_dia)} onChange={(n) => setFixas({ hDia: n })} COLORS={COLORS} styles={s} />
-              <NumField label={t("cond_hea_from_hour", { defaultValue: "HE-A a partir do início da hora" })} value={fixas.heaFromHour} editing={editing} placeholder="12" onChange={(n) => setFixas({ heaFromHour: n })} COLORS={COLORS} styles={s} />
-              <NumField label={t("cond_heb_from_hour", { defaultValue: "HE-B a partir do início da hora" })} value={fixas.hebFromHour} editing={editing} placeholder="19" onChange={(n) => setFixas({ hebFromHour: n })} COLORS={COLORS} styles={s} />
+              <NumField label={t("cond_hea_from_hour", { defaultValue: "HE-A a partir do início da hora" })} value={fixas.heaFromHour} editing={editing} placeholder={multReg(regrasAuto.limiar_A + 1)} onChange={(n) => setFixas({ heaFromHour: n })} COLORS={COLORS} styles={s} />
+              <NumField label={t("cond_heb_from_hour", { defaultValue: "HE-B a partir do início da hora" })} value={fixas.hebFromHour} editing={editing} placeholder={multReg(regrasAuto.limiar_B + 1)} onChange={(n) => setFixas({ hebFromHour: n })} COLORS={COLORS} styles={s} />
               <NumField label={t("cond_hr_rest_below", { defaultValue: "HR — se descanso inferior a (h)" })} value={fixas.hrRestBelow} editing={editing} placeholder="10" onChange={(n) => setFixas({ hrRestBelow: n })} COLORS={COLORS} styles={s} />
 
               <CondSection
@@ -931,7 +936,12 @@ export default function ProfileEditScreen() {
                 boxes={p.condBoxes ?? []}
                 setBoxes={(next) => setP({ ...p, condBoxes: next })}
                 editing={editing}
-                resetModel={defaultCondBoxes}
+                // Fora de Portugal, o modelo já com as horas e os × da região
+                resetModel={() =>
+                  preset.code === "pt"
+                    ? defaultCondBoxes()
+                    : condComRegras(defaultCondBoxes(), { ...regrasAuto, ...multsPerfil(fxHE, preset.he) })
+                }
                 COLORS={COLORS}
                 styles={s}
               />

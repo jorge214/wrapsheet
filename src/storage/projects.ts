@@ -8,9 +8,10 @@ import { getPreset } from "../constants/countryPresets";
 import { effectiveFiscalOf, getSettings } from "./appSettings";
 import { CondBox, getActiveProfile, getProfileById } from "./profile";
 import { formatoDoBlob, formatoDoResumo } from "./formato";
-import { baseRegiaoHE, heParaTabela } from "./horasExtraPerfil";
+import { baseRegiaoHE, heParaTabela, regrasHEPerfil } from "./horasExtraPerfil";
 import { mesDaFolhaCinema, primeiroDiaPublicidade, segundaDaSemana } from "./novaFolha";
 import { novaFolga, novoDia } from "./novoDia";
+import { condComRegras, type RegrasDasCondicoes } from "./condRegras";
 import { avancoParaMes, diasDaCopia, somaDias } from "./copiaFolha";
 import { folhaLimpa } from "./folhaLimpa";
 import { semRegisto, type RegistoDia } from "./registoMarca";
@@ -615,11 +616,9 @@ export async function createProject(opts?: {
     // salário e o horário base DESTA folha. Ver horasExtraPerfil.ts.
     ...heParaTabela(fixas, baseTabela),
     rateHR: fixas.rateHR,
-    // Regras de horas extra (predefinição = como no PDF: HE-A 12ª h, HE-B 19ª h, HR < 10h)
-    H_dia: fixas.hDia ?? baseTabela.H_dia,
-    limiar_A: (fixas.heaFromHour ?? 12) - 1,
-    limiar_B: (fixas.hebFromHour ?? 19) - 1,
-    limiar_HR: fixas.hrRestBelow ?? 10,
+    // Regras de horas extra: as do perfil e, vazias, as da região (Portugal =
+    // como no PDF: HE-A 12ª h, HE-B 19ª h; HR < 10h). Ver horasExtraPerfil.ts.
+    ...regrasHEPerfil(fixas, baseRegiaoHE(preset)),
     ajudas: {
       ...baseTabela.ajudas!,
       refeicao: fixas.refeicao ?? baseTabela.ajudas!.refeicao,
@@ -703,7 +702,13 @@ export async function createProject(opts?: {
     notas: "",
     condicoes: condicoesFromProfile,
     condTitulo: condTituloFromProfile,
-    condBoxes: Array.isArray(condBoxesFromProfile) ? condBoxesFromProfile : undefined,
+    // Publicidade fora de Portugal: as frases do modelo das condições dizem as
+    // regras desta folha, não as de Portugal (condRegras.ts)
+    condBoxes: !Array.isArray(condBoxesFromProfile)
+      ? undefined
+      : cinema || preset.code === "pt"
+      ? condBoxesFromProfile
+      : condComRegras(condBoxesFromProfile, tabela as RegrasDasCondicoes),
     updatedAt: new Date().toISOString(),
   };
 

@@ -39,10 +39,18 @@ export type FixasHE = NonNullable<Profile["fixas"]> & {
 
 /** O que a Região Fiscal põe na tabela de uma folha nova de publicidade
  *  (createProject: `{ ...defaultTabela(), ...preset.tabela }`). */
-export type BaseRegiaoHE = { H_dia: number; multHEA: number; multHEB: number; multHR: number };
+export type BaseRegiaoHE = {
+  H_dia: number;
+  multHEA: number;
+  multHEB: number;
+  multHR: number;
+  /** Horas trabalhadas a partir das quais contam a HE-A e a HE-B */
+  limiar_A: number;
+  limiar_B: number;
+};
 
 /** Portugal — também o que o motor assume quando a tabela não diz nada. */
-export const BASE_HE_PT: BaseRegiaoHE = { H_dia: 11, multHEA: 1.5, multHEB: 2, multHR: 3 };
+export const BASE_HE_PT: BaseRegiaoHE = { H_dia: 11, multHEA: 1.5, multHEB: 2, multHR: 3, limiar_A: 11, limiar_B: 18 };
 
 export type ModoHE = "acrescimo" | "normal";
 
@@ -57,7 +65,37 @@ export function baseRegiaoHE(preset?: Pick<RegionPreset, "tabela"> | null): Base
     multHEA: Number(tb.multHEA) > 0 ? Number(tb.multHEA) : BASE_HE_PT.multHEA,
     multHEB: Number(tb.multHEB) > 0 ? Number(tb.multHEB) : BASE_HE_PT.multHEB,
     multHR: Number(tb.multHR) > 0 ? Number(tb.multHR) : BASE_HE_PT.multHR,
+    limiar_A: Number(tb.limiar_A) > 0 ? Number(tb.limiar_A) : BASE_HE_PT.limiar_A,
+    limiar_B: Number(tb.limiar_B) > 0 ? Number(tb.limiar_B) : BASE_HE_PT.limiar_B,
   };
+}
+
+/**
+ * Regras de horas extra de uma folha NOVA de publicidade: o que o perfil diz
+ * e, onde não diz, o da região. Um sítio só para o createProject e para os
+ * valores a cinzento do ecrã do perfil.
+ *
+ * Até 15/12/2026 os limiares vazios eram sempre os de Portugal (12.ª e 19.ª
+ * hora), com o horário base da região: em Itália (10 h) a 11.ª hora não era
+ * paga, em Espanha e na Alemanha (8 h) eram três.
+ *
+ * Portugal fica exatamente como estava: 12.ª e 19.ª, mude-se ou não o horário
+ * base no perfil. Nas outras regiões as horas extra começam onde acaba o
+ * horário base (é assim em todas), por isso um horário base escrito no perfil
+ * leva-as atrás — 8 h de extras não se cobram a quem trabalha dias de 10. E a
+ * HE-B mantém a distância da região à HE-A.
+ *
+ * O descanso (HR) não é da região: 10 h em todo o lado, salvo o perfil.
+ */
+export function regrasHEPerfil(
+  fx: Pick<FixasHE, "hDia" | "heaFromHour" | "hebFromHour" | "hrRestBelow"> | undefined | null,
+  base: BaseRegiaoHE
+): { H_dia: number; limiar_A: number; limiar_B: number; limiar_HR: number } {
+  const pt = base.limiar_A === BASE_HE_PT.limiar_A && base.limiar_B === BASE_HE_PT.limiar_B;
+  const H_dia = fx?.hDia ?? base.H_dia;
+  const limiar_A = fx?.heaFromHour != null ? fx.heaFromHour - 1 : pt ? base.limiar_A : fx?.hDia ?? base.limiar_A;
+  const limiar_B = fx?.hebFromHour != null ? fx.hebFromHour - 1 : pt ? base.limiar_B : limiar_A + (base.limiar_B - base.limiar_A);
+  return { H_dia, limiar_A, limiar_B, limiar_HR: fx?.hrRestBelow ?? 10 };
 }
 
 /** "normal" só com as DUAS horas extra a × 1 (é sempre assim que a escolha grava). */

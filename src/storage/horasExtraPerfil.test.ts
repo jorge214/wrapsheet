@@ -153,12 +153,14 @@ describe("perfil → folha nova → motor: horas extra ao valor da hora normal",
     expect(calcProject(p as any).calc[0].HEA_valor).toBe(80);
   });
 
-  it("região Itália (H_dia 10): perfil gravado com a região certa → 300 ÷ 10 = 30 €/h; 2 h = 60,00 €", async () => {
+  it("região Itália (H_dia 10): perfil gravado com a região certa → 300 ÷ 10 = 30 €/h; 3 h = 90,00 €", async () => {
     expect(IT.H_dia).toBe(10);
     const p = await folhaNova(NORMAL, [dia("2026-11-02", "08:00", "21:00")], { regiaoPerfil: IT, regiaoFolha: "it" });
     expect(p.tabela.H_dia).toBe(10);
     expect(ratesFor(p.tabela as any).rateHEA).toBe(30);
-    expect(calcProject(p as any).calc[0].HEA_valor).toBe(60);
+    // 13 h − 10 h de horário base = 3 h (autorizado pelo Jorge a 15/12/2026; até
+    // aí contava-se a partir da 12.ª hora, como em Portugal, e davam 2 h = 60 €)
+    expect(calcProject(p as any).calc[0].HEA_valor).toBe(90);
   });
 });
 
@@ -331,10 +333,10 @@ describe("heParaTabela — a peça que o createProject usa (ligada em projects.t
     expect(c.totalDia).toBe(472.73);
   });
 
-  it("e a região de quem cria a folha: perfil gravado em Portugal, folha em Itália → 30 €/h, 2 h = 60,00 €", async () => {
+  it("e a região de quem cria a folha: perfil gravado em Portugal, folha em Itália → 30 €/h, 3 h = 90,00 €", async () => {
     const p = await folhaLigada(NORMAL, [dia("2026-11-02", "08:00", "21:00")], "it");
     expect(p.tabela.H_dia).toBe(10);
-    expect(calcProject(p as any).calc[0].HEA_valor).toBe(60);
+    expect(calcProject(p as any).calc[0].HEA_valor).toBe(90); // 13 − 10 = 3 h (autorizado a 15/12/2026)
   });
 
   it("sem a escolha devolve o que o createProject já faz (taxa do perfil, multiplicador da região)", async () => {
@@ -416,8 +418,9 @@ describe("condições de trabalho (saem no PDF)", () => {
 //     dia de 19 h com a folha a 400: HE-A 7 × 400 ÷ 11 = 254,5454… → 254,55 €
 //       HE-B 1 × 400 ÷ 11 = 36,3636… → 36,36 € → dia 400 + 254,55 + 36,36 = 690,91 €
 //     folha criada num aparelho na região Itália (H_dia 10), perfil gravado em
-//       Portugal: 300 ÷ 10 × 2 = 60,00 € → dia 360,00 € (com a taxa gravada,
-//       300 ÷ 11, ficavam 54,55 €)
+//       Portugal: as extras começam depois das 10 h, 13 − 10 = 3 h
+//       300 ÷ 10 × 3 = 90,00 € → dia 390,00 € (com a taxa gravada, 300 ÷ 11,
+//       ficavam 81,82 €)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** O que o openEditHtml (app/projects/[id].tsx) faz na 1.ª abertura do editor
@@ -468,13 +471,13 @@ describe("createProject com a escolha: a folha leva o × 1, não a taxa", () => 
     expect(c.totalDia).toBe(472.73);
   });
 
-  it("região de quem cria: perfil gravado em Portugal, folha criada em Itália → 300 ÷ 10 × 2 = 60,00 €; dia 360,00 €", async () => {
+  it("região de quem cria: perfil gravado em Portugal, folha criada em Itália → 300 ÷ 10 × 3 = 90,00 €; dia 390,00 €", async () => {
     const p = await folhaNova(NORMAL, [dia("2026-11-02", "08:00", "21:00")], { regiaoFolha: "it" });
     expect(p.tabela.H_dia).toBe(10);
     expect(p.tabela.multHEA).toBe(1);
     const c = calcProject(p as any).calc[0];
-    expect(c.HEA_valor).toBe(60);
-    expect(c.totalDia).toBe(360);
+    expect(c.HEA_valor).toBe(90); // 13 − 10 = 3 h (autorizado a 15/12/2026)
+    expect(c.totalDia).toBe(390);
   });
 
   it("uma taxa à mão no perfil continua a mandar: HE-B 50 €/h, HE-A a × 1 → dia de 19 h 300 + 190,91 + 50,00 = 540,91 €", async () => {
