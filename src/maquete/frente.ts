@@ -1,12 +1,15 @@
 // src/maquete/frente.ts
 //
 // FOLHA DA FRENTE da maquete "WrapSheet Produção": uma linha por técnico, as
-// colunas do modelo APTA 2020, valores da ÚLTIMA versão ENVIADA.
+// colunas da folha de papel, valores da ÚLTIMA versão ENVIADA.
 //
 // Nada aqui faz contas de dinheiro por conta própria: cada coluna é a soma do
 // que o motor (calcProject) já calculou dia a dia, e o Valor final é
 // exatamente pc.totais.ValorFinal — nunca recalculado. round2 em cada soma,
 // como o motor faz.
+//
+// As folhas DEVOLVIDAS aparecem na lista mas não entram em total nenhum:
+// vão à parte, em `porCorrigir`, até o técnico as enviar outra vez.
 import { ratesFor, round2 } from "../calc/engine";
 import { calcProject } from "../calc/project";
 import {
@@ -56,6 +59,9 @@ export type LinhaFrente = {
   valores: LinhaValores | null;
 };
 
+/** Uma folha devolvida não conta nos totais (está por corrigir). */
+export const foraDoTotal = (estado: EstadoLugar) => estado === "devolvida";
+
 export type TotaisFrente = {
   dias: number;
   valor: number;
@@ -66,12 +72,18 @@ export type TotaisFrente = {
   heA: number;
   heB: number;
   hr: number;
+  /** Custo da equipa (sem IVA): Σ Valor bruto, antes de IRS e IVA */
   bruto: number;
   irs: number;
   iva: number;
+  /** A transferir aos técnicos: Σ Valor final */
   valorFinal: number;
-  /** Quantas linhas têm valores (folhas enviadas) */
+  /** Quantas linhas têm valores (folhas enviadas, devolvidas incluídas) */
   comFolha: number;
+  /** Quantas folhas entram nos totais (as enviadas menos as devolvidas) */
+  contadas: number;
+  /** Folhas devolvidas, FORA de todos os totais acima */
+  porCorrigir: { folhas: number; bruto: number; valorFinal: number };
   /** Quantas linhas há (lugares) */
   lugares: number;
 };
@@ -129,11 +141,22 @@ const COLS_SOMA = [
   "heA", "heB", "hr", "bruto", "irs", "iva", "valorFinal",
 ] as const;
 
-/** Totais das colunas: só as linhas com folha enviada contam. */
-export function totaisDe(linhas: { valores: LinhaValores | null }[]): TotaisFrente {
-  const com = linhas.map((l) => l.valores).filter((v): v is LinhaValores => !!v);
-  const t = { comFolha: com.length, lugares: linhas.length } as TotaisFrente;
-  for (const k of COLS_SOMA) t[k] = soma(com.map((v) => v[k]));
+/** Totais das colunas: contam as folhas enviadas, menos as devolvidas. */
+export function totaisDe(linhas: { estado: EstadoLugar; valores: LinhaValores | null }[]): TotaisFrente {
+  const valoresDe = (xs: typeof linhas) => xs.map((l) => l.valores).filter((v): v is LinhaValores => !!v);
+  const contam = valoresDe(linhas.filter((l) => !foraDoTotal(l.estado)));
+  const fora = valoresDe(linhas.filter((l) => foraDoTotal(l.estado)));
+  const t = {
+    comFolha: contam.length + fora.length,
+    contadas: contam.length,
+    lugares: linhas.length,
+    porCorrigir: {
+      folhas: fora.length,
+      bruto: soma(fora.map((v) => v.bruto)),
+      valorFinal: soma(fora.map((v) => v.valorFinal)),
+    },
+  } as TotaisFrente;
+  for (const k of COLS_SOMA) t[k] = soma(contam.map((v) => v[k]));
   return t;
 }
 
@@ -175,7 +198,9 @@ export type ResumoProducao = {
   enviadas: number;
   /** Lugares sem folha nenhuma (convidado + aceite) */
   emFalta: number;
-  /** Σ Valor final da última versão enviada de cada lugar */
+  /** Os totais da folha da frente da produção inteira (devolvidas à parte) */
+  totais: TotaisFrente;
+  /** Σ Valor final das folhas que contam (= totais.valorFinal) */
   totalAPagar: number;
   /** Σ Valor final das folhas já pagas (Fase 2) */
   totalPago: number;
@@ -188,26 +213,19 @@ export function resumoProducao(producao: Producao): ResumoProducao {
   const porEstado: Record<EstadoLugar, number> = {
     convidado: 0, aceite: 0, enviada: 0, aprovada: 0, paga: 0, devolvida: 0,
   };
-  let lugares = 0, enviadas = 0;
-  const finais: number[] = [];
+  const { blocos, totais } = frenteDaProducao(producao);
   const pagos: number[] = [];
-  for (const dep of producao.departamentos)
-    for (const l of dep.lugares) {
-      lugares++;
-      porEstado[l.estado]++;
-      const env = ultimoEnvio(l);
-      if (!env) continue;
-      enviadas++;
-      const vf = linhaDaFrente(env.folha).valorFinal;
-      finais.push(vf);
-      if (l.estado === "paga") pagos.push(vf);
-    }
+  for (const l of blocos.flatMap((b) => b.linhas)) {
+    porEstado[l.estado]++;
+    if (l.valores && l.estado === "paga") pagos.push(l.valores.valorFinal);
+  }
   return {
-    lugares,
+    lugares: totais.lugares,
     porEstado,
-    enviadas,
-    emFalta: lugares - enviadas,
-    totalAPagar: soma(finais),
+    enviadas: totais.comFolha,
+    emFalta: totais.lugares - totais.comFolha,
+    totais,
+    totalAPagar: totais.valorFinal,
     totalPago: soma(pagos),
     temFase2: ESTADOS_FASE2.some((e) => porEstado[e] > 0),
   };

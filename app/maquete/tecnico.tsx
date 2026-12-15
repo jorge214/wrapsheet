@@ -23,6 +23,7 @@ import { calcProject } from "../../src/calc/project";
 import { fmtNum } from "../../src/export/buildPdfHtml";
 import {
   CODIGO_DEMO_TECNICO,
+  codigoAnulado,
   demoMudarUmaHora,
   encontrarLugar,
   encontrarPorCodigo,
@@ -79,8 +80,9 @@ type Sessao = {
 const sessaoNova = (codigo = "", perfilId = PERFIS_DEMO[0].id): Sessao => ({ codigo, passo: 1, perfilId });
 
 let sessaoGuardada: Sessao = sessaoNova();
-/** Lugares que ESTE técnico já aceitou (para voltar a entrar com o código). */
-const meusLugares = new Set<string>();
+/** Códigos que ESTE técnico já aceitou (para voltar a entrar com eles). É o
+ *  código e não o lugar: se a produtora trocar a pessoa, o lugar já não é meu. */
+const meusCodigos = new Set<string>();
 
 // ─── Utilitários ──────────────────────────────────────────────────────────────
 
@@ -161,21 +163,30 @@ export default function MaqueteTecnico() {
   // O lugar escolhido (passos 2 e 3), lido do estado da maquete
   const escolhido: LugarEncontrado | undefined = encontrarLugar(encontrarProducao(producoes, sessao.prodId), sessao.lugarId);
 
-  // "Recomeçar a maquete" apagou o convite aceite: volta ao passo 1
+  // "Recomeçar a maquete" apagou o convite aceite, ou a produtora cancelou-o
+  // (o lugar tem outro código, ou o convite está fechado): volta ao passo 1
+  const conviteMorto = !escolhido || escolhido.lugar.codigo !== sessao.codigo || !!escolhido.lugar.conviteFechado;
   useEffect(() => {
     if (sessao.passo === 1) return;
-    if (!escolhido || (sessao.passo === 3 && escolhido.lugar.estado === "convidado")) {
+    if (conviteMorto || (sessao.passo === 3 && escolhido?.lugar.estado === "convidado")) {
+      setConfirmar(false);
       mudar((s) => ({ ...sessaoNova(s.codigo, s.perfilId) }));
     }
-  }, [escolhido, sessao.passo, mudar]);
+  }, [conviteMorto, escolhido, sessao.passo, mudar]);
 
   // ── Passo 1: o código ──
   const achado = sessao.codigo.length === 6 ? encontrarPorCodigo(producoes, sessao.codigo) : undefined;
   // Um convite aceite (por mim ou por outro) já não está livre: cada convite
   // serve a uma pessoa só — igual ao que a produtora e a página do convite mostram.
   // (Se "Recomeçar a maquete" o pôs outra vez como convidado, deixa de ser meu.)
-  const eMeu = !!achado && meusLugares.has(achado.lugar.id) && achado.lugar.estado !== "convidado";
+  const eMeu = !!achado && meusCodigos.has(achado.lugar.codigo) && achado.lugar.estado !== "convidado";
   const livre = !!achado && achado.lugar.estado === "convidado";
+  // O atalho "para experimentar" segue o lugar da Ana, mesmo depois de a
+  // produtora lhe trocar o convite (o código de origem deixa de funcionar)
+  const codigoDemo =
+    encontrarProducao(producoes, "doce-lua")
+      ?.departamentos.flatMap((d) => d.lugares)
+      .find((l) => l.id.startsWith("dl-img-1") && !l.conviteFechado)?.codigo ?? CODIGO_DEMO_TECNICO;
   const codigoOk = eMeu || livre;
 
   const continuarComCodigo = () => {
@@ -207,9 +218,9 @@ export default function MaqueteTecnico() {
     if (!escolhido) return;
     const { producao, departamento, lugar } = escolhido;
     aceitarConvite(producao.id, lugar.id);
-    meusLugares.add(lugar.id);
+    meusCodigos.add(lugar.codigo);
     mudar((s) => ({ ...s, passo: 3, folha: folhaParaProducao(producao, departamento.nome, perfil) }));
-    toast.mostrar("Convite aceite: a folha já está na sua lista");
+    toast.mostrar("Convite aceite: a folha já está na tua lista");
   };
 
   // ── Passo 3: a folha ──
@@ -235,7 +246,7 @@ export default function MaqueteTecnico() {
     if (!escolhido || !folha) return;
     const resumo = ult ? resumoMudancas(ult.folha, folha) : undefined;
     const envio = enviarFolha(escolhido.producao.id, escolhido.lugar.id, folha, resumo);
-    meusLugares.add(escolhido.lugar.id);
+    meusCodigos.add(escolhido.lugar.codigo);
     setConfirmar(false);
     if (envio) toast.mostrar(`Enviada à produção · v${envio.versao}`);
   };
@@ -335,7 +346,8 @@ export default function MaqueteTecnico() {
   const passo1 = () => {
     let mensagem: { texto: string; erro: boolean } | null = null;
     if (sessao.codigo.length === 6) {
-      if (!achado) mensagem = { texto: "Não encontrámos este código. Confirme as letras com quem o mandou.", erro: true };
+      if (codigoAnulado(producoes, sessao.codigo)) mensagem = { texto: "Este convite já não é válido: a produção cancelou-o. Pede-lhe um código novo.", erro: true };
+      else if (!achado) mensagem = { texto: "Não encontrámos este código. Confirma as letras com quem to mandou.", erro: true };
       else if (!codigoOk) mensagem = { texto: "Este convite já foi usado por outra pessoa. Cada convite serve a uma pessoa só.", erro: true };
       else mensagem = { texto: `${achado.producao.nome} · ${achado.departamento.nome}`, erro: false };
     }
@@ -343,7 +355,7 @@ export default function MaqueteTecnico() {
       <Cartao style={{ padding: 22 }}>
         <Text style={{ fontSize: 22, fontWeight: "900", color: COLORS.text }}>Código do convite</Text>
         <Text style={{ fontSize: 15, color: COLORS.sub, marginTop: 6, lineHeight: 21 }}>
-          Escreva o código de 6 letras que a produção lhe mandou. Se abriu o link do convite, já vem escrito.
+          Escreve o código de 6 letras que a produção te mandou. Se abriste o link do convite, já vem escrito.
         </Text>
         <TextInput
           value={sessao.codigo}
@@ -383,7 +395,7 @@ export default function MaqueteTecnico() {
         </View>
         <View style={{ marginTop: 18, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
           <Text style={{ fontSize: 13, color: COLORS.sub }}>Para experimentar:</Text>
-          <LinkTexto texto={`usar o código ${CODIGO_DEMO_TECNICO}`} onPress={() => mudar((s) => ({ ...s, codigo: CODIGO_DEMO_TECNICO }))} />
+          <LinkTexto texto={`usar o código ${codigoDemo}`} onPress={() => mudar((s) => ({ ...s, codigo: codigoDemo }))} />
           <Text style={{ fontSize: 13, color: COLORS.sub }}>(Doce Lua — Natal, Imagem)</Text>
         </View>
       </Cartao>
@@ -398,7 +410,7 @@ export default function MaqueteTecnico() {
     return (
       <>
         <Cartao style={{ padding: 22 }}>
-          <Text style={{ fontSize: 13, fontWeight: "900", color: COLORS.sub, textTransform: "uppercase", letterSpacing: 0.4 }}>Confirme a produção</Text>
+          <Text style={{ fontSize: 13, fontWeight: "900", color: COLORS.sub, textTransform: "uppercase", letterSpacing: 0.4 }}>Confirma a produção</Text>
           <Text style={{ fontSize: 24, fontWeight: "900", color: COLORS.text, marginTop: 6 }}>{producao.nome}</Text>
           <View style={{ marginTop: 12 }}>
             {linha("Produtora", producao.produtora)}
@@ -556,7 +568,7 @@ export default function MaqueteTecnico() {
             COR.ambarFundo,
             "return-down-back",
             "A produção devolveu a folha",
-            `${lugar.notaDevolucao ? `«${lugar.notaDevolucao}» ` : ""}Corrija o que for preciso e envie outra vez.`,
+            `${lugar.notaDevolucao ? `«${lugar.notaDevolucao}» ` : ""}Corrige o que for preciso e envia outra vez.`,
             true
           )}
         {fechada &&
@@ -578,11 +590,11 @@ export default function MaqueteTecnico() {
             {campo("Datas", fmtPeriodo(producao.inicio, producao.fim), true, undefined, true)}
           </View>
           <Text style={{ fontSize: 13, color: COLORS.sub, marginTop: 12 }}>
-            Vêm da produção e não se mudam (o cadeado). O resto da folha é seu.
+            Vêm da produção e não se mudam (o cadeado). O resto da folha é teu.
           </Text>
         </Cartao>
 
-        <RotuloSecao texto="Os seus dados" />
+        <RotuloSecao texto="Os teus dados" />
         <Cartao>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
             {campo("Nome", f.perfil.nome ?? "", false, "person-outline")}
@@ -594,8 +606,8 @@ export default function MaqueteTecnico() {
           </View>
           <Text style={{ fontSize: 13, color: COLORS.sub, marginTop: 12 }}>
             {ult
-              ? `Vêm do seu perfil. A produção recebeu-os com a v${ult.versao}.`
-              : "Vêm do seu perfil. A produção só os vê quando enviar a folha."}
+              ? `Vêm do teu perfil. A produção recebeu-os com a v${ult.versao}.`
+              : "Vêm do teu perfil. A produção só os vê quando enviares a folha."}
           </Text>
         </Cartao>
 
@@ -623,8 +635,8 @@ export default function MaqueteTecnico() {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 14, padding: 14 }}>
                 <Ionicons name="checkmark-circle" size={22} color={COR.verde} />
                 <Text style={{ flex: 1, fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-                  <Text style={{ fontWeight: "900" }}>Enviada · v{ult.versao}.</Text> A produção já tem esta versão. Se mudar
-                  alguma coisa, aparece "Alterações por enviar" e pode enviar outra vez.
+                  <Text style={{ fontWeight: "900" }}>Enviada · v{ult.versao}.</Text> A produção já tem esta versão. Se mudares
+                  alguma coisa, aparece "Alterações por enviar" e podes enviar outra vez.
                 </Text>
               </View>
             )}
@@ -632,7 +644,7 @@ export default function MaqueteTecnico() {
             {!!ult && (
               <View style={{ borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.sub, borderRadius: 14, padding: 14, gap: 10 }}>
                 <Text style={{ fontSize: 12, fontWeight: "900", color: COLORS.sub, textTransform: "uppercase", letterSpacing: 0.4 }}>
-                  Experimente
+                  Experimenta
                 </Text>
                 <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
                   Na app, o técnico muda a folha como sempre. Aqui, para ver o que acontece, este botão põe a saída do último
@@ -698,17 +710,17 @@ export default function MaqueteTecnico() {
           A {escolhido.producao.produtora} vai passar a ver:
         </Text>
         {ponto("calendar-outline", "Os dias, as horas, as ajudas e os valores desta folha")}
-        {ponto("person-outline", `O seu nome, função, email e telefone (${p.nome}, ${p.funcao})`)}
-        {ponto("card-outline", <>O seu NIF: <Text style={{ fontWeight: "900" }}>{p.nif}</Text></>)}
-        {ponto("business-outline", <>O seu IBAN: <Text style={{ fontWeight: "900" }}>{p.iban}</Text></>)}
+        {ponto("person-outline", `O teu nome, função, email e telefone (${p.nome}, ${p.funcao})`)}
+        {ponto("card-outline", <>O teu NIF: <Text style={{ fontWeight: "900" }}>{p.nif}</Text></>)}
+        {ponto("business-outline", <>O teu IBAN: <Text style={{ fontWeight: "900" }}>{p.iban}</Text></>)}
 
         <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, padding: 12, marginTop: 4 }}>
           <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.text} />
           <Text style={{ flex: 1, fontSize: 13, color: COLORS.text, lineHeight: 19 }}>
             {ult
               ? "A produtora passa a ver esta versão nova. A anterior fica guardada, para se saber o que mudou."
-              : "O seu NIF e o seu IBAN só chegam à produtora agora, com este envio. Até aqui ela não viu nada da sua folha."}{" "}
-            Depois de enviar pode continuar a mudar a folha e enviar outra vez.
+              : "O teu NIF e o teu IBAN só chegam à produtora agora, com este envio. Até aqui ela não viu nada da tua folha."}{" "}
+            Depois de enviares podes continuar a mudar a folha e enviar outra vez.
           </Text>
         </View>
       </JanelaMaquete>

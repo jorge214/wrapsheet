@@ -208,18 +208,21 @@ describe("folhas de exemplo", () => {
 describe("(d) totais da folha da frente", () => {
   const p = criarDadosIniciais()[0];
 
-  it("os totais do departamento são a soma das linhas; lugares sem folha não contam", () => {
+  // As devolvidas saíram dos totais a pedido do Jorge (15/12/2026): antes contavam.
+  it("os totais do departamento são a soma das linhas; lugares sem folha e folhas devolvidas não contam", () => {
     for (const dep of p.departamentos) {
       const fr = frenteDoDepartamento(p, dep.id)!;
       expect(fr.linhas).toHaveLength(dep.lugares.length);
       const com = fr.linhas.filter((l) => l.valores);
+      const contam = com.filter((l) => l.estado !== "devolvida");
       for (const l of fr.linhas) {
         const lugar = dep.lugares.find((x) => x.id === l.lugarId)!;
         expect(l.valores === null).toBe(!ultimoEnvio(lugar));
       }
       for (const k of ["dias", "valor", "refeicao", "viatura", "material", "telefone", "heA", "heB", "hr", "bruto", "valorFinal"] as const) {
-        expect(fr.totais[k]).toBe(round2(com.reduce((s, l) => s + l.valores![k], 0)));
+        expect(fr.totais[k]).toBe(round2(contam.reduce((s, l) => s + l.valores![k], 0)));
       }
+      expect(fr.totais.contadas).toBe(contam.length);
       expect(fr.totais.comFolha).toBe(com.length);
     }
   });

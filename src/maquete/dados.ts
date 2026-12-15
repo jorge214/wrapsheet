@@ -64,6 +64,9 @@ export type Lugar = {
   envios: Envio[];
   /** Nota da produtora quando devolve a folha (Fase 2) */
   notaDevolucao?: string;
+  /** O convite foi cancelado (ou a pessoa trocada) DEPOIS de enviar uma folha:
+   *  a folha fica na produção, mas o código já não serve para entrar. */
+  conviteFechado?: boolean;
 };
 
 export type Departamento = {
@@ -82,6 +85,8 @@ export type Producao = {
   /** Logótipo (data URI). Vazio = só o nome. */
   logo?: string;
   departamentos: Departamento[];
+  /** Códigos cancelados: já não abrem nada e nunca voltam a ser usados. */
+  codigosAnulados?: string[];
 };
 
 /** Período para filtrar a folha da frente (datas inclusivas). */
@@ -302,14 +307,17 @@ export const PESSOAS = {
   marta: pessoa(9, "Marta Sousa", "Perchista"),
 } as const;
 
+/** IRS das folhas de exemplo (o mesmo valor por defeito da app em Portugal). */
+export const IRS_EXEMPLO = 23;
+
 // ─── Perfis do técnico (ecrã /maquete/tecnico) ────────────────────────────────
 
 export type PerfilDemo = Pessoa & { id: string; salarioDia: number; irs: number; iva: number };
 
 /** Os dois perfis da Ana: a mesma pessoa, duas funções, duas tabelas. */
 export const PERFIS_DEMO: PerfilDemo[] = [
-  { id: "ana-assistente", ...PESSOAS.ana, salarioDia: 300, irs: 25, iva: 23 },
-  { id: "ana-steadicam", ...PESSOAS.ana, funcao: "Operadora de Steadicam", salarioDia: 380, irs: 25, iva: 23 },
+  { id: "ana-assistente", ...PESSOAS.ana, salarioDia: 300, irs: IRS_EXEMPLO, iva: 23 },
+  { id: "ana-steadicam", ...PESSOAS.ana, funcao: "Operadora de Steadicam", salarioDia: 380, irs: IRS_EXEMPLO, iva: 23 },
 ];
 
 /** Código do lugar que a demonstração do técnico usa (Ana, Doce Lua). */
@@ -359,14 +367,14 @@ export function criarDadosIniciais(): Producao[] {
     dia({ data: "2026-11-26", inicio: "08:00", fim: fim26, ref: 15 }),
   ];
   const miguel = (fim26: string) =>
-    montarFolha(A, "Imagem", PESSOAS.miguel, miguelDias(fim26), { salarioDia: 320, irs: 25, iva: 23 });
+    montarFolha(A, "Imagem", PESSOAS.miguel, miguelDias(fim26), { salarioDia: 320, irs: IRS_EXEMPLO, iva: 23 });
 
   // Rita: 23 acaba às 21:00 e 24 começa às 06:00 → 9 h de descanso → 1 h de HR
   const rita = montarFolha(A, "Imagem", PESSOAS.rita, [
     dia({ data: "2026-11-23", inicio: "07:00", fim: "21:00", ref: 15, tel: 10 }), // 14 h → 3 h de HE A
     dia({ data: "2026-11-24", inicio: "06:00", fim: "17:00", ref: 15 }),
     dia({ data: "2026-11-25", inicio: "08:00", fim: "18:00", ref: 15 }),
-  ], { salarioDia: 230, irs: 25, iva: 23 });
+  ], { salarioDia: 230, irs: IRS_EXEMPLO, iva: 23 });
 
   // João: 23 das 08:00 às 03:00 (19 h → 7 h de HE A + 1 h de HE B); 24 começa
   // às 12:00 → 9 h de descanso → 1 h de HR
@@ -374,7 +382,7 @@ export function criarDadosIniciais(): Producao[] {
     dia({ data: "2026-11-23", inicio: "08:00", fim: "03:00", ref: 15, viat: 25 }),
     dia({ data: "2026-11-24", inicio: "12:00", fim: "22:00", ref: 15, viat: 25 }),
     dia({ data: "2026-11-25", inicio: "10:00", fim: "20:00", ref: 15, mat: 40 }),
-  ], { salarioDia: 250, irs: 23, iva: 23 });
+  ], { salarioDia: 250, irs: IRS_EXEMPLO, iva: 23 });
 
   // Sofia: cinco dias, um deles com 1 h de HE A
   const sofia = montarFolha(A, "Arte", PESSOAS.sofia, [
@@ -383,21 +391,21 @@ export function criarDadosIniciais(): Producao[] {
     dia({ data: "2026-11-25", inicio: "09:00", fim: "21:00", ref: 15 }),
     dia({ data: "2026-11-26", inicio: "09:00", fim: "19:00", ref: 15 }),
     dia({ data: "2026-11-27", inicio: "09:00", fim: "19:00", ref: 15, tel: 15 }),
-  ], { salarioDia: 350, irs: 25, iva: 23 });
+  ], { salarioDia: 350, irs: IRS_EXEMPLO, iva: 23 });
 
   // Tiago: falta a refeição de dia 25 (é por isso que a folha foi devolvida)
   const tiago = montarFolha(A, "Arte", PESSOAS.tiago, [
     dia({ data: "2026-11-24", inicio: "08:00", fim: "18:00", ref: 15, viat: 25 }),
     dia({ data: "2026-11-25", inicio: "08:00", fim: "20:30" }), // 12,5 h → 1,5 h de HE A
     dia({ data: "2026-11-26", inicio: "08:00", fim: "18:00", ref: 15 }),
-  ], { salarioDia: 220, irs: 25, iva: 23 });
+  ], { salarioDia: 220, irs: IRS_EXEMPLO, iva: 23 });
 
   // Pedro: sem IVA; dia 25 é meio dia
   const pedro = montarFolha(A, "Som", PESSOAS.pedro, [
     dia({ data: "2026-11-23", inicio: "08:00", fim: "19:00", ref: 15, mat: 20 }),
     dia({ data: "2026-11-24", inicio: "08:00", fim: "20:00", ref: 15, tel: 10 }), // 1 h de HE A
     dia({ data: "2026-11-25", inicio: "08:00", fim: "13:00", meio: true }),
-  ], { salarioDia: 280, irs: 25, iva: 0 });
+  ], { salarioDia: 280, irs: IRS_EXEMPLO, iva: 0 });
 
   const producaoA: Producao = {
     id: "doce-lua",
@@ -461,11 +469,11 @@ export function criarDadosIniciais(): Producao[] {
         nome: "Imagem",
         lugares: [
           { id: "bh-img-1", nome: PESSOAS.miguel.nome, funcao: PESSOAS.miguel.funcao, codigo: "X7CP3D", estado: "paga",
-            envios: [{ versao: 1, enviadoEm: "2026-07-08T20:00", folha: montarFolha(B, "Imagem", PESSOAS.miguel, diasB("20:00"), { salarioDia: 320, irs: 25, iva: 23 }) }] },
+            envios: [{ versao: 1, enviadoEm: "2026-07-08T20:00", folha: montarFolha(B, "Imagem", PESSOAS.miguel, diasB("20:00"), { salarioDia: 320, irs: IRS_EXEMPLO, iva: 23 }) }] },
           { id: "bh-img-2", nome: PESSOAS.rita.nome, funcao: PESSOAS.rita.funcao, codigo: "F4HU8M", estado: "paga",
-            envios: [{ versao: 1, enviadoEm: "2026-07-08T21:15", folha: montarFolha(B, "Imagem", PESSOAS.rita, diasB("19:00"), { salarioDia: 230, irs: 25, iva: 23 }) }] },
+            envios: [{ versao: 1, enviadoEm: "2026-07-08T21:15", folha: montarFolha(B, "Imagem", PESSOAS.rita, diasB("19:00"), { salarioDia: 230, irs: IRS_EXEMPLO, iva: 23 }) }] },
           { id: "bh-img-3", nome: PESSOAS.joao.nome, funcao: PESSOAS.joao.funcao, codigo: "Q9ZS2K", estado: "paga",
-            envios: [{ versao: 1, enviadoEm: "2026-07-09T10:05", folha: montarFolha(B, "Imagem", PESSOAS.joao, diasB("18:00"), { salarioDia: 250, irs: 23, iva: 23 }) }] },
+            envios: [{ versao: 1, enviadoEm: "2026-07-09T10:05", folha: montarFolha(B, "Imagem", PESSOAS.joao, diasB("18:00"), { salarioDia: 250, irs: IRS_EXEMPLO, iva: 23 }) }] },
         ],
       },
     ],
@@ -525,10 +533,16 @@ export function encontrarPorCodigo(producoes: Producao[], codigo?: string | null
   if (c.length !== 6) return undefined;
   for (const producao of producoes)
     for (const departamento of producao.departamentos) {
-      const indice = departamento.lugares.findIndex((l) => l.codigo === c);
+      const indice = departamento.lugares.findIndex((l) => l.codigo === c && !l.conviteFechado);
       if (indice >= 0) return { producao, departamento, lugar: departamento.lugares[indice], indice };
     }
   return undefined;
+}
+
+/** O código existiu, mas a produtora cancelou-o (ou trocou a pessoa). */
+export function codigoAnulado(producoes: Producao[], codigo?: string | null): boolean {
+  const c = normalizarCodigo(codigo ?? "");
+  return producoes.some((p) => !!p.codigosAnulados?.includes(c));
 }
 
 /** O último envio (o que a produtora vê), ou undefined. */

@@ -11,7 +11,9 @@ import { useSyncExternalStore } from "react";
 import {
   agoraIso,
   criarDadosIniciais,
+  encontrarLugar,
   encontrarProducao,
+  funcaoDoLugar,
   gerarCodigo,
   type Departamento,
   type Envio,
@@ -73,8 +75,12 @@ export type NovaProducao = {
   departamentos: { nome: string; lugares: number | { nome?: string; funcao?: string }[] }[];
 };
 
+/** Todos os códigos já usados, incluindo os cancelados (não se repetem). */
 const todosOsCodigos = () =>
-  producoes.flatMap((p) => p.departamentos.flatMap((d) => d.lugares.map((l) => l.codigo)));
+  producoes.flatMap((p) => [
+    ...(p.codigosAnulados ?? []),
+    ...p.departamentos.flatMap((d) => d.lugares.map((l) => l.codigo)),
+  ]);
 
 function slug(s: string): string {
   return (
@@ -158,6 +164,58 @@ const mudarEstado = (estado: EstadoLugar) => (prodId: string, lugarId: string) =
 /** O técnico aceitou o convite (Convidado → Aceite). Não mexe noutros estados. */
 export function aceitarConvite(prodId: string, lugarId: string): Lugar | undefined {
   return mexerNoLugar(prodId, lugarId, (l) => (l.estado === "convidado" ? { ...l, estado: "aceite" } : l));
+}
+
+/** Anula o convite de um lugar e cria outro, com código novo.
+ *  - Sem folha enviada: é o mesmo lugar, outra vez por aceitar.
+ *  - Com folha enviada: essa folha é trabalho feito e fica na produção (com o
+ *    convite fechado); a pessoa nova entra num lugar novo, logo a seguir.
+ *  Devolve o lugar com o convite novo. */
+function renovarConvite(prodId: string, lugarId: string, quem: { nome?: string; funcao?: string }): Lugar | undefined {
+  const achado = encontrarLugar(encontrarProducao(producoes, prodId), lugarId);
+  if (!achado || achado.lugar.conviteFechado) return undefined;
+  const antigo = achado.lugar;
+  const temFolha = antigo.envios.length > 0;
+  const codigo = gerarCodigo(todosOsCodigos());
+  const novo: Lugar = {
+    id: temFolha ? `${antigo.id}-${codigo.toLowerCase()}` : antigo.id,
+    nome: quem.nome?.trim() || undefined,
+    funcao: quem.funcao?.trim() || undefined,
+    codigo,
+    estado: "convidado",
+    envios: [],
+  };
+  producoes = producoes.map((p) =>
+    p.id !== prodId
+      ? p
+      : {
+          ...p,
+          codigosAnulados: [...(p.codigosAnulados ?? []), antigo.codigo],
+          departamentos: p.departamentos.map((d) =>
+            d.id !== achado.departamento.id
+              ? d
+              : {
+                  ...d,
+                  lugares: d.lugares.flatMap((l) =>
+                    l.id !== lugarId ? [l] : temFolha ? [{ ...l, conviteFechado: true }, novo] : [novo]
+                  ),
+                }
+          ),
+        }
+  );
+  emitir();
+  return novo;
+}
+
+/** "Trocar pessoa": o convite antigo deixa de funcionar e o lugar passa para
+ *  outra pessoa, com um código novo. */
+export const trocarPessoa = renovarConvite;
+
+/** "Cancelar convite": o convite antigo deixa de funcionar e o lugar fica
+ *  livre (sem nome), com um código novo. */
+export function cancelarConvite(prodId: string, lugarId: string): Lugar | undefined {
+  const achado = encontrarLugar(encontrarProducao(producoes, prodId), lugarId);
+  return achado && renovarConvite(prodId, lugarId, { funcao: funcaoDoLugar(achado.lugar) });
 }
 
 /** O técnico envia a folha: nova versão (v1, v2…), estado "Enviada", e a nota
