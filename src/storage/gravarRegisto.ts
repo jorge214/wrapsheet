@@ -67,6 +67,7 @@ import {
   type RefLinha,
   type TipoConfirmacao,
 } from "./registoHoje";
+import { fimNovoDiaDe } from "./novoDia";
 
 /** Quanto se espera pela cópia da cloud ao abrir o ecrã, ao voltar a ele e ao mudar de folha (atualizarFolha). */
 export const PRAZO_PULL_MS = 3000;
@@ -322,7 +323,7 @@ export function anularRegisto(o: {
         (p) => {
           const a = aplicarAnulacao(p, o.anulacao);
           if (a.estado !== "ok") return { ok: false, resultado: { estado: "alterado", motivo: "ja_nao_esta_igual", projeto: p } };
-          return { ok: true, projeto: a.projeto, extra: { indice: a.indice, reabre: anulacaoReabreDia(o.anulacao, isCinema(p)) } };
+          return { ok: true, projeto: a.projeto, extra: { indice: a.indice, reabre: anulacaoReabreDia(o.anulacao, isCinema(p), fimNovoDiaDe(p)) } };
         },
         (gravado, extra) => o.aoGuardar?.(gravado, extra.indice)
       );

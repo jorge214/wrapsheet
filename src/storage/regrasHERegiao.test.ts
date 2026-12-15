@@ -178,6 +178,10 @@ describe("o dia com que a folha nasce não traz horas extra", () => {
     const p = await folhaNova("de", { salarioDia: 240 });
     expect(resumoDaLinha(p.dias[0] as any, 0, false, (p.tabela as any).fimNovoDia).porOmissao).toBe(true);
     expect(resumoDaLinha(p.dias[0] as any, 0, false).porOmissao).toBe(false);
+    // e anular uma Saída marcada por engano volta a deixar o dia por registar (lembrete)
+    const { anulacaoReabreDia } = await import("./registoHoje");
+    const a = { escrito: { ...p.dias[0], fim: "17:12" }, anterior: p.dias[0] } as any;
+    expect(anulacaoReabreDia(a, false, (p.tabela as any).fimNovoDia)).toBe(true);
   });
 });
 

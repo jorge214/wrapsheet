@@ -939,10 +939,10 @@ export function aplicarAnulacao<P extends Folha>(p: P, a: Anulacao): { estado: "
  * desfazer o aviso traz um lembrete a mais nessa noite (que é barato), nunca
  * um a menos.
  */
-export function anulacaoReabreDia(a: Pick<Anulacao, "escrito" | "anterior">, cinema: boolean): boolean {
+export function anulacaoReabreDia(a: Pick<Anulacao, "escrito" | "anterior">, cinema: boolean, fimNovoDia?: string): boolean {
   if (!(a.escrito.inicio && a.escrito.fim)) return false;
   const antes = a.anterior;
-  return !antes || !(antes.inicio && antes.fim) || soOmissao(antes, cinema);
+  return !antes || !(antes.inicio && antes.fim) || soOmissao(antes, cinema, fimNovoDia);
 }
 
 /* ───────────────────────── Que folha, que dia (ao abrir) ───────────────────────── */
