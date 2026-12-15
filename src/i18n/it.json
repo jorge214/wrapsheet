@@ -194,6 +194,7 @@
   "check_data": "Verifica dati",
   "clear_all": "Cancella tutto",
   "clear_project": "Azzera progetto",
+  "clear_project_msg": "Cancella i giorni, le ore, le note e i dati della produzione. Il tuo nome, il codice fiscale, l'IBAN e le tariffe restano.",
   "click_to_select_month": "Clicca per selezionare il mese",
   "close": "Chiudi",
   "company": "Azienda",

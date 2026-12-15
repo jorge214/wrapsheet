@@ -49,6 +49,7 @@ import { exportPDF } from "../../src/export/pdf";
 import { useLivePreview } from "../../src/contexts/LivePreviewContext";
 import { ProjectState } from "../../src/models/project";
 import { getEffectiveFiscal, getSettings } from "../../src/storage/appSettings";
+import { folhaLimpa } from "../../src/storage/folhaLimpa";
 import { getActiveProfile, getProfileById } from "../../src/storage/profile";
 import { registarExportacaoPdf } from "../../src/lib/eventos";
 import { guardarDadosOuAdiar, lerDadosPendentes } from "../../src/storage/primeiraEntrada";
@@ -59,6 +60,7 @@ import { semRegisto } from "../../src/storage/registoMarca";
 import { desnotarDiaEditado, notarDiaEditado } from "../../src/lib/lembrete";
 import { avisoDaEdicaoDeHoras } from "../../src/lib/lembreteDatas";
 import { atualizarFolha } from "../../src/storage/gravarRegisto";
+import { avisar } from "../../src/ui/avisar";
 import { esperaPorMaisTeclas } from "../../src/ui/envioDaFolha";
 import { avisoTurnoAbertoNoPdf } from "../../src/ui/hojeTexto";
 import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
@@ -358,7 +360,7 @@ export default function ProjectEditor() {
 
   useEffect(() => {
     loadProject().catch(() => {
-      Alert.alert(t("oops"), t("proj_not_found"));
+      avisar(t("oops"), t("proj_not_found"));
       router.replace("/projects");
     });
   }, [loadProject]);
@@ -1351,7 +1353,7 @@ export default function ProjectEditor() {
     const noEcra = projectRef.current;
 
     if (!noEcra) {
-      Alert.alert(t("error"), t("proj_not_ready"));
+      avisar(t("error"), t("proj_not_ready"));
       return;
     }
 
@@ -1425,7 +1427,7 @@ export default function ProjectEditor() {
     });
 
     if (erros.length > 0) {
-      Alert.alert(t("check_data"), erros.join("\n"));
+      avisar(t("check_data"), erros.join("\n"));
       return;
     }
 
@@ -1475,7 +1477,7 @@ export default function ProjectEditor() {
       if (!exemploFolha) sugerirLembrete().catch(() => {});
     } catch (e) {
       console.error(e);
-      Alert.alert(t("error"), t("pdf_error"));
+      avisar(t("error"), t("pdf_error"));
     }
   }
 
@@ -1619,6 +1621,7 @@ export default function ProjectEditor() {
       router.push(`/projects/${newId}`);
     } catch (e) {
       console.error("Erro ao duplicar para a semana seguinte", e);
+      avisar(t("error"), t("duplicate_error"));
     }
   }
 
@@ -1628,6 +1631,7 @@ export default function ProjectEditor() {
       router.push(`/projects/${newId}`);
     } catch (e) {
       console.error("Erro ao duplicar projeto", e);
+      avisar(t("error"), t("duplicate_error"));
     }
   }
 
@@ -1652,49 +1656,12 @@ export default function ProjectEditor() {
     const p = projectRef.current!;
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
-      t("are_you_sure"),
+      t("clear_project_msg", { defaultValue: "Apaga os dias, as horas, as notas e os dados da produção. O teu nome, NIF, IBAN e valores ficam." }),
       async () => {
-          const today = dayjs().format("YYYY-MM-DD");
-          const empty: ProjectState = {
-            ...semExemplo(p), // limpar a folha de exemplo é começar uma a sério
-            perfil: {
-              nome: "",
-              email: "",
-              telefone: "",
-              departamento: "",
-              funcao: "",
-              empresa: "",
-              nif: "",
-              iban: "",
-              swift: "",
-            },
-            projeto: {
-              filme: "",
-              produtora: "",
-              nifProdutora: "",
-              semana: "",
-              mes: dayjs().month() + 1,
-              ano: dayjs().year(),
-            },
-            notas: "",
-            condicoes: "",
-            // Impostos voltam à predefinição da app (Região Fiscal), não a 0/0
-            fiscal: { ...(await getEffectiveFiscal()), nota: "" } as any,
-            dias: [
-              {
-                descricao: t("day_description_default"),
-                data: today,
-                continuo: false,
-                inicio: "08:00",
-                refeicaoTrabalho: "00:00",
-                jantarTrabalho: "00:00",
-                fim: "18:00",
-                meioDia: false,
-                tempoTransporteMin: 0,
-                diaSemTrabalho: false,
-              },
-            ],
-          };
+          const empty = folhaLimpa(p, {
+            descricao: t("day_description_default"),
+            fiscal: await getEffectiveFiscal(),
+          });
           await persist(empty);
       },
       t("delete"),

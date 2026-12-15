@@ -14,7 +14,7 @@ export type RegionPreset = {
     vat: string;         // label shown in PDF (e.g. "IVA", "TVA", "VAT", "MwSt")
   };
   // As regras de HORAS EXTRA (H_dia, limiares, multiplicadores) desta região
-  // foram trabalhadas para o setor? true só em PT/ES/FR/UK/DE. Nas restantes a
+  // foram trabalhadas para o setor? true só em PT/FR/DE. Nas restantes a
   // `tabela` é genérica (10h/dia, descanso 11h) e PLAUSÍVEL mas não verificada —
   // tem de ser ajustada ao acordo coletivo/contrato local antes de usar. As
   // TAXAS fiscais são sempre indicativas (disclaimer), independentemente disto.
@@ -57,7 +57,10 @@ export const REGION_PRESETS: Record<RegionCode, RegionPreset> = {
 
   es: {
     code: "es",
-    otVerified: true,
+    // 15/12/2026: deixou de estar "confirmada". O convénio de técnicos do
+    // audiovisual (BOE-A-2024-6846, art. 24) paga + 50% e conta o excesso ao
+    // mês; aqui está × 1,75. Só volta a true com alguém de lá a confirmar.
+    otVerified: false,
     nameKey: "region_es",
     flag: "🇪🇸",
     currency: "EUR",
@@ -99,7 +102,10 @@ export const REGION_PRESETS: Record<RegionCode, RegionPreset> = {
 
   uk: {
     code: "uk",
-    otVerified: true,
+    // 15/12/2026: deixou de estar "confirmada". As condições APA de setembro de
+    // 2026 pagam × 1,5 / × 1,25 / × 1 conforme o valor do dia, depois de 11 h;
+    // aqui está × 1,5 e depois × 2. Só volta a true com alguém de lá a confirmar.
+    otVerified: false,
     nameKey: "region_uk",
     flag: "🇬🇧",
     currency: "GBP",

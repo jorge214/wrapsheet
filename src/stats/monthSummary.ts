@@ -110,8 +110,8 @@ export type MonthSummary = {
   totalValorFinal: number;
 
   // Split por estado de pagamento (valor final)
-  totalReceber: number; // projetos por pagar (BRUTO — dashboard)
-  totalReceberLiquido: number; // projetos por pagar (LÍQUIDO — cartão da home)
+  totalReceber: number; // projetos por pagar (BRUTO; nenhum ecrã o mostra)
+  totalReceberLiquido: number; // projetos por pagar (LÍQUIDO — página inicial e painel)
   totalPago: number;    // projetos já pagos
 };
 
@@ -169,7 +169,7 @@ export async function getMonthSummary(mes: number, ano: number, profileId?: stri
     if (p.pago) {
       totalPago += totals.ValorFinal;
     } else {
-      // "A Receber" em bruto (dashboard) e em líquido (cartão da home)
+      // "A Receber": os ecrãs mostram o líquido (página inicial e painel)
       totalReceber += totals.ValorBruto;
       totalReceberLiquido += totals.ValorFinal;
     }

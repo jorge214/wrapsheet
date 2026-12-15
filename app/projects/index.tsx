@@ -39,6 +39,7 @@ import {
   moveProjectToMonth,
   renameProject,
 } from "../../src/storage/projects";
+import { avisar, confirmar } from "../../src/ui/avisar";
 import { MonthYearModal } from "../../src/ui/MonthYearModal";
 import { FormatPickerModal, type FormatPick } from "../../src/ui/FormatPickerModal";
 import { mesDaFolhaCinema } from "../../src/storage/novaFolha";
@@ -268,7 +269,7 @@ export default function ProjectsScreen() {
   function clearRow(row: Row) {
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
-      t("are_you_sure", { defaultValue: "Tens a certeza?" }),
+      t("clear_project_msg", { defaultValue: "Apaga os dias, as horas, as notas e os dados da produção. O teu nome, NIF, IBAN e valores ficam." }),
       async () => {
         const cleared = await clearProjectData(
           row.id,
@@ -380,7 +381,7 @@ export default function ProjectsScreen() {
     if (!renameId) return;
     const name = renameValue.trim();
     if (!name) {
-      Alert.alert(
+      avisar(
         t("invalid_name", { defaultValue: "Nome inválido" }),
         t("invalid_name_msg", { defaultValue: "O nome não pode estar vazio." })
       );
@@ -392,7 +393,7 @@ export default function ProjectsScreen() {
       showToast(t("toast_renamed", { defaultValue: "✓ Projeto renomeado" }));
     } catch (e) {
       console.error("Erro ao renomear projeto", e);
-      Alert.alert(
+      avisar(
         t("error", { defaultValue: "Erro" }),
         t("rename_error", {
           defaultValue: "Não foi possível renomear o projeto. Tenta novamente.",
@@ -421,13 +422,11 @@ export default function ProjectsScreen() {
 
     if (projects.length >= FREE_PROJECT_LIMIT) {
       closeDuplicateDialog();
-      Alert.alert(
+      confirmar(
         t("pro_gate_title", { defaultValue: "WrapSheet Pro" }),
         t("pro_gate_duplicate_body", { defaultValue: "Duplicating creates a new active project. Unlimited projects are part of WrapSheet Pro — coming soon." }),
-        [
-          { text: t("cancel", { defaultValue: "Cancelar" }), style: "cancel" },
-          { text: t("pro_gate_see_plans", { defaultValue: "See plans" }), onPress: () => router.push("/settings/plan") },
-        ]
+        () => router.push("/settings/plan"),
+        { sim: t("pro_gate_see_plans", { defaultValue: "See plans" }), cancelar: t("cancel", { defaultValue: "Cancelar" }) }
       );
       return;
     }
@@ -442,7 +441,7 @@ export default function ProjectsScreen() {
       mesNum > 12 ||
       anoNum < 1900
     ) {
-      Alert.alert(
+      avisar(
         t("invalid_data", { defaultValue: "Dados inválidos" }),
         t("invalid_data_msg", {
           defaultValue: "Indica um mês/ano válidos (ex: 11 / 2025).",
@@ -458,7 +457,7 @@ export default function ProjectsScreen() {
       showToast(t("toast_duplicated", { defaultValue: "✓ Projeto duplicado" }));
     } catch (e) {
       console.error("Erro ao duplicar projeto", e);
-      Alert.alert(
+      avisar(
         t("error", { defaultValue: "Erro" }),
         t("duplicate_error", {
           defaultValue: "Não foi possível duplicar o projeto. Tenta novamente.",
@@ -484,7 +483,7 @@ export default function ProjectsScreen() {
       showToast(t("toast_duplicated_to_profile", { defaultValue: "✓ Duplicado para o outro perfil" }));
     } catch (e) {
       console.error("Erro ao duplicar para perfil", e);
-      Alert.alert(
+      avisar(
         t("error", { defaultValue: "Erro" }),
         t("duplicate_error", { defaultValue: "Não foi possível duplicar o projeto. Tenta novamente." })
       );

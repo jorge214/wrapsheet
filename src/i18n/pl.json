@@ -194,6 +194,7 @@
   "check_data": "Sprawdź dane",
   "clear_all": "Wyczyść wszystko",
   "clear_project": "Wyczyść projekt",
+  "clear_project_msg": "Usuwa dni, godziny, notatki i dane produkcji. Twoje imię i nazwisko, NIP, IBAN i stawki zostają.",
   "click_to_select_month": "Kliknij, aby wybrać miesiąc",
   "close": "Zamknij",
   "company": "Firma",

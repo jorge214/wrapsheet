@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import { avisar } from "../../src/ui/avisar";
 import { clearNavGuard, setNavGuard } from "../../src/ui/navGuard";
 
 import {
@@ -259,11 +260,10 @@ function CondSection({
         });
       }
       if (uri.length > 1_800_000) {
-        Alert.alert(
+        avisar(
           t("image_too_big", { defaultValue: "Imagem demasiado grande" }),
           t("image_too_big_msg", { defaultValue: "Escolhe uma imagem mais pequena (máx. ~1,3 MB)." })
         );
-        if (Platform.OS === "web") (window as any).alert(t("image_too_big_msg", { defaultValue: "Escolhe uma imagem mais pequena (máx. ~1,3 MB)." }));
         return;
       }
       setBox(i, { img: uri });
@@ -416,7 +416,7 @@ export default function ProfileEditScreen() {
     (async () => {
       let loaded = id ? await getProfileById(id) : null;
       if (!loaded) {
-        Alert.alert(
+        avisar(
           t("oops", { defaultValue: "Ops" }),
           t("profile_not_found", { defaultValue: "Perfil não encontrado" })
         );
@@ -524,7 +524,7 @@ export default function ProfileEditScreen() {
 
     const nome = (p.nome || "").trim();
     if (!nome) {
-      Alert.alert(
+      avisar(
         t("invalid_name", { defaultValue: "Nome inválido" }),
         t("invalid_name_msg", { defaultValue: "O nome não pode estar vazio." })
       );
@@ -549,7 +549,7 @@ export default function ProfileEditScreen() {
       return true;
     } catch (e) {
       console.error("Erro ao guardar perfil", e);
-      Alert.alert(
+      avisar(
         t("error", { defaultValue: "Erro" }),
         t("save_error", { defaultValue: "Não foi possível guardar. Tenta novamente." })
       );

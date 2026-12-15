@@ -194,6 +194,7 @@
   "check_data": "Daten prüfen",
   "clear_all": "Alles löschen",
   "clear_project": "Projekt zurücksetzen",
+  "clear_project_msg": "Löscht Tage, Stunden, Notizen und Produktionsdaten. Dein Name, deine Steuernummer, deine IBAN und deine Sätze bleiben.",
   "click_to_select_month": "Klicken, um Monat auszuwählen",
   "close": "Schließen",
   "company": "Unternehmen",

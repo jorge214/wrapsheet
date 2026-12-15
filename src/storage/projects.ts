@@ -11,7 +11,9 @@ import { formatoDoBlob, formatoDoResumo } from "./formato";
 import { baseRegiaoHE, heParaTabela } from "./horasExtraPerfil";
 import { mesDaFolhaCinema, primeiroDiaPublicidade, segundaDaSemana } from "./novaFolha";
 import { novaFolga, novoDia } from "./novoDia";
-import { diasSemRegisto, semRegisto, type RegistoDia } from "./registoMarca";
+import { avancoParaMes, diasDaCopia, somaDias } from "./copiaFolha";
+import { folhaLimpa } from "./folhaLimpa";
+import { semRegisto, type RegistoDia } from "./registoMarca";
 import { semExemplo } from "./exemploMarca";
 import { zerosSemeados } from "./taxasZero";
 
@@ -746,8 +748,10 @@ export async function duplicateProject(id: string): Promise<string> {
   const clone: ProjectState = {
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
-    // As horas da cópia não foram registadas em /hoje por ninguém (registoMarca.ts)
-    dias: diasSemRegisto(original.dias),
+    // As horas da cópia não foram registadas em /hoje por ninguém, e ninguém a
+    // pagou ainda (copiaFolha.ts)
+    dias: diasDaCopia(original.dias),
+    pago: false,
     projeto: {
       ...original.projeto,
       // O nome que a lista mostra é o título (ou, sem título, o filme): é a
@@ -791,10 +795,27 @@ export async function duplicateProjectToMonth(
   const newId = String(Date.now());
   const now = new Date().toISOString();
 
+  // As datas vão para o mês novo (no mesmo mês ficam como estão)
+  const ehCinema = original.formato === "cinema";
+  const outroMes = original.projeto.mes !== mes || original.projeto.ano !== ano;
+  const avanco = outroMes ? avancoParaMes((original.dias ?? []).map((d) => d.data), mes, ano, ehCinema) : 0;
+  const regiaoPT = ((await getSettings()).region ?? "pt") === "pt";
+  const dias = diasDaCopia(original.dias).map((d) => {
+    if (!avanco) return d;
+    const data = somaDias(d.data, avanco);
+    if (!ehCinema) return { ...d, data };
+    // Cinema: um feriado é da DATA, não do dia da semana (como em "Semana seguinte")
+    return { ...d, data, feriado: !d.folga && regiaoPT && isFeriadoPT(data) ? true : undefined };
+  });
+
   const clone: ProjectState = {
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
-    dias: diasSemRegisto(original.dias), // a cópia não leva a marca do registo rápido
+    dias,
+    pago: false,
+    ...(avanco && original.cinema?.proximaSemana
+      ? { cinema: { ...original.cinema, proximaSemana: { ...original.cinema.proximaSemana, data: somaDias(original.cinema.proximaSemana.data, avanco) } } }
+      : {}),
     projeto: {
       ...original.projeto,
       mes,
@@ -1001,7 +1022,8 @@ export async function duplicateProjectToProfile(
     ...semExemplo(original), // a cópia da folha de exemplo já é trabalho a sério
     id: newId,
     profileId: targetProfileId,
-    dias: diasSemRegisto(original.dias), // a cópia não leva a marca do registo rápido
+    dias: diasDaCopia(original.dias), // sem a marca do registo rápido e por pagar
+    pago: false,
     perfil: target ? blankPerfil(target as any) : original.perfil,
     tabela,
     condicoes: ehCinema ? original.condicoes : ((target as any)?.condicoes ?? original.condicoes),
@@ -1129,44 +1151,16 @@ export async function markProjectToReceive(id: string): Promise<void> {
   if (p && p.pago) await saveProject({ ...p, pago: false });
 }
 
-// Zera a folha (mesmo shape do "Limpar projeto" da página do projeto):
-// limpa perfil/produção/fiscal/notas/condições e deixa um único dia por
-// preencher. Mantém id, tarifas da tabela e o estado pago/arquivado.
+// Zera a folha (a mesma folhaLimpa do "Limpar projeto" da página do projeto):
+// limpa produção/fiscal/notas/condições e deixa um único dia por preencher.
+// Mantém id, dados pessoais, tarifas da tabela e o estado pago/arquivado.
 export async function clearProjectData(
   id: string,
   dayDescription: string
 ): Promise<ProjectState | null> {
   const p = await getProject(id);
   if (!p) return null;
-  const empty: ProjectState = {
-    ...semExemplo(p), // limpar a folha de exemplo é começar uma a sério
-    perfil: {
-      nome: "", email: "", telefone: "", departamento: "",
-      funcao: "", empresa: "", nif: "", iban: "", swift: "",
-    },
-    projeto: {
-      filme: "", produtora: "", nifProdutora: "", semana: "",
-      mes: dayjs().month() + 1, ano: dayjs().year(),
-    },
-    notas: "",
-    condicoes: "",
-    // Impostos voltam à predefinição da app (Região Fiscal), não a 0/0
-    fiscal: { ...effectiveFiscalOf(await getSettings()), nota: "" },
-    dias: [
-      {
-        descricao: dayDescription,
-        data: dayjs().format("YYYY-MM-DD"),
-        continuo: false,
-        inicio: "08:00",
-        refeicaoTrabalho: "00:00",
-        jantarTrabalho: "00:00",
-        fim: "18:00",
-        meioDia: false,
-        tempoTransporteMin: 0,
-        diaSemTrabalho: false,
-      },
-    ],
-  };
+  const empty = folhaLimpa(p, { descricao: dayDescription, fiscal: effectiveFiscalOf(await getSettings()) });
   await saveProject(empty);
   return empty;
 }

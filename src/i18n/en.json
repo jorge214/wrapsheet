@@ -194,6 +194,7 @@
   "check_data": "Check data",
   "clear_all": "Clear all",
   "clear_project": "Clear project",
+  "clear_project_msg": "Deletes the days, hours, notes and production details. Your name, tax number, IBAN and rates stay.",
   "click_to_select_month": "Click to select month",
   "close": "Close",
   "company": "Company",

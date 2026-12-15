@@ -194,6 +194,7 @@
   "check_data": "Vérifier les données",
   "clear_all": "Tout effacer",
   "clear_project": "Réinitialiser le projet",
+  "clear_project_msg": "Supprime les jours, les heures, les notes et les données de la production. Votre nom, votre numéro fiscal, votre IBAN et vos tarifs sont conservés.",
   "click_to_select_month": "Cliquez pour sélectionner le mois",
   "close": "Fermer",
   "company": "Entreprise",
