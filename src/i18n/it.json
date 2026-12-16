@@ -448,6 +448,7 @@
   "auth_forgot_link": "Hai dimenticato la password?",
   "auth_no_account": "Non hai un account?",
   "auth_register_link": "Registrati",
+  "web_available_on": "Disponibile per iPhone, Android e computer",
   "auth_send_email": "Invia email",
   "auth_email_sent": "Se esiste un account con questa email, abbiamo inviato le istruzioni per reimpostare la password. Controlla anche lo spam.",
   "auth_password": "Password",

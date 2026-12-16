@@ -82,8 +82,7 @@ export type TotaisFrente = {
   comFolha: number;
   /** Quantas folhas entram nos totais (as enviadas menos as devolvidas) */
   contadas: number;
-  /** Todas as folhas que contam já foram pagas (o dinheiro já foi transferido) */
-  tudoPago: boolean;
+
   /** Folhas devolvidas, FORA de todos os totais acima */
   porCorrigir: { folhas: number; bruto: number; valorFinal: number };
   /** Quantas linhas há (lugares) */
@@ -151,7 +150,7 @@ export function totaisDe(linhas: { estado: EstadoLugar; valores: LinhaValores | 
   const t = {
     comFolha: contam.length + fora.length,
     contadas: contam.length,
-    tudoPago: contam.length > 0 && linhas.every((l) => !l.valores || foraDoTotal(l.estado) || l.estado === "paga"),
+
     lugares: linhas.length,
     porCorrigir: {
       folhas: fora.length,
@@ -197,7 +196,7 @@ export function frenteDaProducao(producao: Producao, periodo?: Periodo): FrenteP
 export type ResumoProducao = {
   lugares: number;
   porEstado: Record<EstadoLugar, number>;
-  /** Lugares com pelo menos uma folha enviada (inclui aprovadas, pagas, devolvidas) */
+  /** Lugares com pelo menos uma folha enviada (inclui aprovadas e devolvidas) */
   enviadas: number;
   /** Lugares sem folha nenhuma (convidado + aceite) */
   emFalta: number;
@@ -205,8 +204,8 @@ export type ResumoProducao = {
   totais: TotaisFrente;
   /** Σ Valor final das folhas que contam (= totais.valorFinal) */
   totalAPagar: number;
-  /** Σ Valor final das folhas já pagas (Fase 2) */
-  totalPago: number;
+  /** Todos os lugares têm a folha fechada (aprovada pelos dois) */
+  tudoAprovado: boolean;
   /** Algum lugar num estado da Fase 2 */
   temFase2: boolean;
 };
@@ -214,14 +213,10 @@ export type ResumoProducao = {
 /** Contagens por estado e totais em dinheiro de uma produção. */
 export function resumoProducao(producao: Producao): ResumoProducao {
   const porEstado: Record<EstadoLugar, number> = {
-    convidado: 0, aceite: 0, enviada: 0, aprovada: 0, paga: 0, devolvida: 0,
+    convidado: 0, aceite: 0, enviada: 0, aprovada: 0, devolvida: 0,
   };
   const { blocos, totais } = frenteDaProducao(producao);
-  const pagos: number[] = [];
-  for (const l of blocos.flatMap((b) => b.linhas)) {
-    porEstado[l.estado]++;
-    if (l.valores && l.estado === "paga") pagos.push(l.valores.valorFinal);
-  }
+  for (const l of blocos.flatMap((b) => b.linhas)) porEstado[l.estado]++;
   return {
     lugares: totais.lugares,
     porEstado,
@@ -229,7 +224,7 @@ export function resumoProducao(producao: Producao): ResumoProducao {
     emFalta: totais.lugares - totais.comFolha,
     totais,
     totalAPagar: totais.valorFinal,
-    totalPago: soma(pagos),
+    tudoAprovado: totais.lugares > 0 && porEstado.aprovada === totais.lugares,
     temFase2: ESTADOS_FASE2.some((e) => porEstado[e] > 0),
   };
 }

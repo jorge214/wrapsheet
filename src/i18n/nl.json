@@ -459,6 +459,7 @@
   "auth_forgot_link": "Wachtwoord vergeten?",
   "auth_no_account": "Nog geen account?",
   "auth_register_link": "Registreren",
+  "web_available_on": "Beschikbaar voor iPhone, Android en computer",
   "auth_send_email": "E-mail versturen",
   "auth_email_sent": "Als er een account met dat e-mailadres bestaat, hebben we instructies gestuurd om je wachtwoord opnieuw in te stellen. Controleer ook je spammap.",
   "auth_password": "Wachtwoord",

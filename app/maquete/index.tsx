@@ -59,12 +59,14 @@ const FASE1 = [
   "A produtora vê o que foi enviado — nunca a folha a meio",
   "Estados de cada lugar: Convidado, Aceite, Enviada",
   "Folha da frente por departamento e da produção inteira, com PDF",
+  "Escrever nomes e funções, e pôr os logótipos (produtora, agência e cliente), também depois de criada",
+  "Procurar produções por filme, agência, cliente ou mês",
 ];
 
 const FASE2 = [
-  "Aprovar uma folha (fica fechada; só a produtora a reabre)",
+  "Aprovação a dois: enviar é a aprovação do técnico, e a folha só fecha quando a produtora aprova também",
   "Devolver uma folha com uma nota, para o técnico corrigir",
-  "Marcar como paga",
+  "Reabrir uma folha fechada: um dos dois pede, o outro aceita, e voltam a ser precisas as duas aprovações",
 ];
 
 export default function MaqueteInicio() {

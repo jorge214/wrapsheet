@@ -448,6 +448,7 @@
   "auth_forgot_link": "Esqueceu sua senha?",
   "auth_no_account": "Ainda não tem conta?",
   "auth_register_link": "Cadastrar",
+  "web_available_on": "Disponível para iPhone, Android e computador",
   "auth_send_email": "Enviar email",
   "auth_email_sent": "Se existir uma conta com esse email, enviamos as instruções para redefinir a senha. Verifique também o spam.",
   "auth_password": "Senha",

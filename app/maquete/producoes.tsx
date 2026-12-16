@@ -1,12 +1,13 @@
 // app/maquete/producoes.tsx
 //
-// MAQUETE "WrapSheet Produção" — lado da PRODUTORA: a lista das produções.
+// MAQUETE "WrapSheet Produção" — lado da PRODUTORA: a lista das produções, com
+// uma caixa para procurar (filme, produtora, agência, cliente/produto, datas).
 // Dados de exemplo em memória (src/maquete/estado.ts): nada é gravado.
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
-import { Image, Text, View } from "react-native";
+import React, { useState } from "react";
+import { Image, Platform, Text, TextInput, View } from "react-native";
 
-import { fmtPeriodo, type EstadoLugar, type Producao } from "../../src/maquete/dados";
+import { fmtPeriodo, logosDaProducao, procurarProducoes, type EstadoLugar, type Producao } from "../../src/maquete/dados";
 import { reporMaquete, useProducoes } from "../../src/maquete/estado";
 import { resumoProducao } from "../../src/maquete/frente";
 import {
@@ -33,13 +34,15 @@ const PLURAL: Record<EstadoLugar, [string, string]> = {
   aceite: ["aceite", "aceites"],
   enviada: ["enviada", "enviadas"],
   aprovada: ["aprovada", "aprovadas"],
-  paga: ["paga", "pagas"],
+
   devolvida: ["devolvida", "devolvidas"],
 };
-const ORDEM: EstadoLugar[] = ["convidado", "aceite", "enviada", "devolvida", "aprovada", "paga"];
+const ORDEM: EstadoLugar[] = ["convidado", "aceite", "enviada", "devolvida", "aprovada"];
 
 export default function MaqueteProducoes() {
-  const producoes = useProducoes();
+  const todas = useProducoes();
+  const [procura, setProcura] = useState("");
+  const producoes = procurarProducoes(todas, procura);
   const wide = useIsWide();
   const toast = useToast();
   const { COLORS } = useTheme();
@@ -66,7 +69,28 @@ export default function MaqueteProducoes() {
         </Text>
       </View>
 
-      <RotuloSecao texto={`${producoes.length} ${producoes.length === 1 ? "produção" : "produções"}`} />
+      {/* ── Procurar ── */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, marginTop: 14 }}>
+        <Ionicons name="search" size={18} color={COLORS.sub} />
+        <TextInput
+          value={procura}
+          onChangeText={setProcura}
+          placeholder={wide ? "Procurar por filme, agência, cliente ou mês" : "Filme, agência, cliente, mês…"}
+          placeholderTextColor={COLORS.sub}
+          accessibilityLabel="Procurar produções"
+          autoCorrect={false}
+          style={[{ flex: 1, minWidth: 0, fontSize: 16, color: COLORS.text, paddingVertical: 12 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null]}
+        />
+        {!!procura && <LinkTexto texto="Limpar" cor={COLORS.sub} onPress={() => setProcura("")} />}
+      </View>
+
+      <RotuloSecao
+        texto={
+          procura.trim()
+            ? `${producoes.length} de ${todas.length} produções`
+            : `${producoes.length} ${producoes.length === 1 ? "produção" : "produções"}`
+        }
+      />
 
       <View style={{ gap: 14 }}>
         {filas.map((fila, i) => (
@@ -81,7 +105,9 @@ export default function MaqueteProducoes() {
         ))}
         {producoes.length === 0 && (
           <Cartao>
-            <Text style={{ color: COLORS.sub }}>Ainda não há produções.</Text>
+            <Text style={{ color: COLORS.sub }}>
+              {todas.length ? `Nenhuma produção com «${procura.trim()}».` : "Ainda não há produções."}
+            </Text>
           </Cartao>
         )}
       </View>
@@ -96,6 +122,7 @@ export default function MaqueteProducoes() {
             cor={COLORS.sub}
             onPress={() => {
               reporMaquete();
+              setProcura("");
               toast.mostrar("Dados de exemplo repostos");
             }}
           />
@@ -109,15 +136,20 @@ function CartaoProducao({ p }: { p: Producao }) {
   const { COLORS } = useTheme();
   const r = resumoProducao(p);
   const fracao = r.lugares ? r.enviadas / r.lugares : 0;
-  const tudoPago = r.lugares > 0 && r.porEstado.paga === r.lugares;
   const ninguem = r.enviadas === 0 && r.porEstado.aceite === 0;
+  // No cartão cabe um: o do cliente, que é o que mais depressa se reconhece
+  const logos = logosDaProducao(p);
+  const logo = logos.find((l) => l.dono === "cliente") ?? logos[0];
+  const gente = [p.agencia, p.cliente].filter(Boolean).join(" · ");
 
   return (
     <Cartao onPress={() => ir(`/maquete/producao?id=${encodeURIComponent(p.id)}`)} style={{ gap: 12, height: "100%" }}>
       {/* Nome, produtora, datas */}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
-        {p.logo ? (
-          <Image source={{ uri: p.logo }} style={{ width: 44, height: 44, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border }} resizeMode="contain" />
+        {logo ? (
+          <View style={{ borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: "#fff", padding: 4 }}>
+            <Image source={{ uri: logo.uri }} accessibilityLabel={`Logótipo: ${logo.rotulo}`} style={{ width: 84, height: 34 }} resizeMode="contain" />
+          </View>
         ) : (
           <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="film-outline" size={22} color={COLORS.text} />
@@ -128,15 +160,16 @@ function CartaoProducao({ p }: { p: Producao }) {
           <Text style={{ fontSize: 13, color: COLORS.sub, marginTop: 3 }}>
             {fmtPeriodo(p.inicio, p.fim)} · {p.departamentos.map((d) => d.nome).join(" · ") || "sem departamentos"}
           </Text>
+          {!!gente && <Text style={{ fontSize: 13, color: COLORS.sub, marginTop: 2 }}>{gente}</Text>}
         </View>
         <Ionicons name="chevron-forward" size={18} color={COLORS.sub} style={{ marginTop: 2 }} />
       </View>
 
       {/* Estado geral */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-        {tudoPago ? (
+        {r.tudoAprovado ? (
           <>
-            <Etiqueta texto="Tudo pago" cor={COR.verdeVivo} cheia icone="checkmark-done" />
+            <Etiqueta texto="Tudo aprovado" cor={COR.verde} cheia icone="checkmark-done" />
             <TagFase2 />
           </>
         ) : ninguem ? (
@@ -155,7 +188,7 @@ function CartaoProducao({ p }: { p: Producao }) {
           {r.emFalta > 0 && <Text style={{ fontSize: 13, color: COLORS.sub }}>{r.emFalta} em falta</Text>}
         </View>
         <View style={{ height: 6, borderRadius: 999, backgroundColor: COLORS.border, overflow: "hidden" }}>
-          <View style={{ width: `${Math.round(fracao * 100)}%`, height: "100%", borderRadius: 999, backgroundColor: tudoPago ? COR.verdeVivo : COLORS.text }} />
+          <View style={{ width: `${Math.round(fracao * 100)}%`, height: "100%", borderRadius: 999, backgroundColor: r.tudoAprovado ? COR.verde : COLORS.text }} />
         </View>
       </View>
 
@@ -166,7 +199,7 @@ function CartaoProducao({ p }: { p: Producao }) {
           const n = r.porEstado[e];
           return <Etiqueta key={e} texto={`${n} ${PLURAL[e][n === 1 ? 0 : 1]}`} cor={m.cor} cheia={m.cheia} fundo={m.fundo} icone={m.icone} />;
         })}
-        {r.temFase2 && !tudoPago && (
+        {r.temFase2 && !r.tudoAprovado && (
           <View style={{ justifyContent: "center" }}>
             <TagFase2 />
           </View>

@@ -169,9 +169,11 @@ describe("folhas de exemplo", () => {
     expect(vs.some((v) => v.ivaPct === 0)).toBe(true);
   });
 
-  it("estados da Doce Lua: 2 convidados, 1 aceite, 2 enviadas, 2 aprovadas, 1 paga, 1 devolvida", () => {
+  // O estado "Paga" acabou (pai do Jorge, 15/12/2026; OK do Jorge a 16/12): a
+  // folha que estava paga passou a aprovada, 2 + 1 = 3.
+  it("estados da Doce Lua: 2 convidados, 1 aceite, 2 enviadas, 3 aprovadas, 1 devolvida", () => {
     const r = resumoProducao(ps[0]);
-    expect(r.porEstado).toEqual({ convidado: 2, aceite: 1, enviada: 2, aprovada: 2, paga: 1, devolvida: 1 });
+    expect(r.porEstado).toEqual({ convidado: 2, aceite: 1, enviada: 2, aprovada: 3, devolvida: 1 });
     expect(r.lugares).toBe(9);
     expect(r.enviadas).toBe(6);
     expect(r.emFalta).toBe(3);

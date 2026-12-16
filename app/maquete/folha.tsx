@@ -9,8 +9,9 @@
 // (app/projects/[id].tsx). Com mais do que um envio escolhe-se a versão, e
 // diz-se em palavras simples o que mudou.
 //
-// Aprovar / Devolver com nota / Marcar como paga / Reabrir são da Fase 2:
-// aparecem com o selo e mudam só o estado em memória.
+// Aprovar, devolver com nota e reabrir são da Fase 2: aparecem com o selo e
+// mudam só o estado em memória. A folha só fecha com as DUAS aprovações (a do
+// técnico é o envio) e só reabre se o outro lado aceitar.
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -24,11 +25,14 @@ import {
   fmtDataHora,
   type Envio,
   type FolhaMaquete,
+  type Lugar,
 } from "../../src/maquete/dados";
-import { aprovar, devolver, marcarPaga, reabrir, useProducao } from "../../src/maquete/estado";
+import { aprovar, devolver, fecharPedido, reabrir, retirarDevolucao, useProducao } from "../../src/maquete/estado";
 import { linhaDaFrente } from "../../src/maquete/frente";
 import { imprimirHtml } from "../../src/maquete/imprimir";
+import { JanelaReabrir } from "../../src/maquete/janelas";
 import {
+  Aprovacoes,
   Botao,
   Cabecalho,
   Cartao,
@@ -120,6 +124,7 @@ export default function FolhaDoTecnico() {
 
   const [devolvendo, setDevolvendo] = useState(false);
   const [nota, setNota] = useState("");
+  const [pedindo, setPedindo] = useState(false);
 
   if (!prod || !achado) {
     return (
@@ -162,6 +167,9 @@ export default function FolhaDoTecnico() {
       sobreposto={
         <>
           {toast.elemento}
+          {pedindo && (
+            <JanelaReabrir prodId={prod.id} lugarId={lugar.id} de="produtora" onFechar={() => setPedindo(false)} onPedido={() => toast.mostrar(`Pedido enviado a ${nome}.`)} />
+          )}
           <JanelaMaquete
             visivel={devolvendo}
             onFechar={() => setDevolvendo(false)}
@@ -236,7 +244,7 @@ export default function FolhaDoTecnico() {
         <Ionicons name="lock-closed" size={18} color={COLORS.text} />
         <Text style={{ flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "800" }}>
           Só leitura: a produtora não pode mudar valores.
-          <Text style={{ color: COLORS.sub, fontWeight: "600" }}> Vê o que o técnico enviou; para corrigir, devolve-lhe a folha com uma nota.</Text>
+          <Text style={{ color: COLORS.sub, fontWeight: "600" }}> Vê o que o técnico enviou{estado === "aprovada" ? "." : "; para corrigir, devolve-lhe a folha com uma nota."}</Text>
         </Text>
       </View>
 
@@ -325,15 +333,23 @@ export default function FolhaDoTecnico() {
             </View>
           )}
 
-          {/* Ações da produtora (Fase 2) */}
+          {/* As duas aprovações e o que a produtora pode fazer (Fase 2) */}
+          <Aprovacoes lugar={lugar} eu="produtora" />
           <Acoes
-            estado={estado}
-            conviteFechado={!!lugar.conviteFechado}
+            lugar={lugar}
+            nome={nome}
             largo={largo}
-            aprovar={() => fazer(() => aprovar(prod.id, lugar.id), `Folha de ${nome} aprovada. Fica fechada.`)}
+            aprovar={() =>
+              fazer(
+                () => aprovar(prod.id, lugar.id),
+                lugar.tecnicoAprovou ? `Folha de ${nome} aprovada pelos dois. Fica fechada.` : `Aprovada. Falta ${nome} aprovar.`
+              )
+            }
             devolver={() => { setNota(""); setDevolvendo(true); }}
-            pagar={() => fazer(() => marcarPaga(prod.id, lugar.id), `Folha de ${nome} marcada como paga.`)}
-            reabrir={() => fazer(() => reabrir(prod.id, lugar.id), `Folha de ${nome} reaberta.`)}
+            retirarDevolucao={() => fazer(() => retirarDevolucao(prod.id, lugar.id), "Devolução retirada. A folha volta a contar.")}
+            pedirReabrir={() => setPedindo(true)}
+            aceitarReabrir={() => fazer(() => reabrir(prod.id, lugar.id), `Folha de ${nome} reaberta.`)}
+            fecharPedido={() => fazer(() => fecharPedido(prod.id, lugar.id), "A folha continua fechada.")}
           />
 
           {/* A folha */}
@@ -369,34 +385,46 @@ function Numero({ rotulo, valor, forte }: { rotulo: string; valor: string; forte
 
 /** Os botões da produtora, conforme o estado. Todos da Fase 2. */
 function Acoes({
-  estado,
-  conviteFechado,
+  lugar,
+  nome,
   largo,
   aprovar,
   devolver,
-  pagar,
-  reabrir,
+  retirarDevolucao,
+  pedirReabrir,
+  aceitarReabrir,
+  fecharPedido,
 }: {
-  estado: string;
-  /** Convite cancelado: ninguém pode corrigir, por isso não se devolve */
-  conviteFechado: boolean;
+  lugar: Lugar;
+  nome: string;
   largo: boolean;
   aprovar: () => void;
   devolver: () => void;
-  pagar: () => void;
-  reabrir: () => void;
+  retirarDevolucao: () => void;
+  pedirReabrir: () => void;
+  aceitarReabrir: () => void;
+  fecharPedido: () => void;
 }) {
   const { COLORS } = useTheme();
+  // Convite cancelado: ninguém do outro lado pode corrigir, aprovar ou aceitar
+  const conviteFechado = !!lugar.conviteFechado;
+  const pedido = lugar.pedidoReabrir;
   let explica = "";
   let botoes: React.ReactNode = null;
-  switch (estado) {
+  switch (lugar.estado) {
     case "enviada":
-      explica = conviteFechado
-        ? "O convite foi cancelado, por isso esta folha já não pode ser corrigida. Se está certa, aprove."
-        : "Se está tudo certo, aprove. Se falta alguma coisa, devolva com uma nota a dizer o quê.";
-      botoes = (
+      explica = !lugar.tecnicoAprovou && conviteFechado
+        ? `A folha foi reaberta e o convite de ${nome} foi cancelado antes de a voltar a aprovar. Continua a contar nos totais, mas já não pode fechar.`
+        : lugar.produtoraAprovou
+          ? `A produtora já aprovou. A folha fecha quando ${nome} aprovar também.`
+          : !lugar.tecnicoAprovou
+            ? `A folha foi reaberta. Pode aprová-la já; só fecha quando ${nome} aprovar também. Se ${nome} enviar uma versão nova, aprova-se essa.`
+            : conviteFechado
+              ? "O convite foi cancelado, por isso esta folha já não pode ser corrigida. Se está certa, aprove."
+              : `${nome} aprovou estas horas e valores ao enviar. Se concorda, aprove, e a folha fecha. Se falta alguma coisa, devolva com uma nota.`;
+      botoes = !lugar.tecnicoAprovou && conviteFechado ? null : (
         <>
-          <Botao titulo="Aprovar" icone="checkmark" cor={COR.verde} fase2 onPress={aprovar} />
+          {!lugar.produtoraAprovou && <Botao titulo="Aprovar" icone="checkmark" cor={COR.verde} fase2 onPress={aprovar} />}
           {!conviteFechado && (
             <Botao titulo="Devolver com nota" icone="return-down-back" tipo="contorno" cor={COR.ambar} fase2 onPress={devolver} />
           )}
@@ -404,23 +432,29 @@ function Acoes({
       );
       break;
     case "aprovada":
-      explica = "Aprovada: a folha está fechada e o técnico já não a muda. Só a produtora a pode reabrir.";
-      botoes = (
-        <>
-          <Botao titulo="Marcar como paga" icone="checkmark-done" cor={COR.verdeVivo} fase2 onPress={pagar} />
-          <Botao titulo="Reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={reabrir} />
-        </>
-      );
-      break;
-    case "paga":
-      explica = "Paga: está tudo fechado. Só a produtora a pode reabrir, se for mesmo preciso.";
-      botoes = <Botao titulo="Reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={reabrir} />;
+      if (conviteFechado) {
+        explica = "Aprovada pelos dois: a folha está fechada. O convite foi cancelado, por isso já não se pode reabrir.";
+      } else if (pedido?.de === "tecnico") {
+        explica = `${nome} pediu para reabrir a folha: «${pedido.motivo}» Se aceitar, voltam a ser precisas as duas aprovações.`;
+        botoes = (
+          <>
+            <Botao titulo="Aceitar e reabrir" icone="lock-open-outline" fase2 onPress={aceitarReabrir} />
+            <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" fase2 onPress={fecharPedido} />
+          </>
+        );
+      } else if (pedido) {
+        explica = `Pediu para reabrir a folha: «${pedido.motivo}» Está à espera que ${nome} aceite.`;
+        botoes = <Botao titulo="Retirar o pedido" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={fecharPedido} />;
+      } else {
+        explica = `Aprovada pelos dois: a folha está fechada e ninguém a muda. Para a corrigir, peça para reabrir; ${nome} tem de aceitar.`;
+        botoes = <Botao titulo="Pedir para reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={pedirReabrir} />;
+      }
       break;
     case "devolvida":
       explica = conviteFechado
         ? "O convite foi cancelado e ninguém a pode corrigir. Retire a devolução para a folha voltar a contar."
         : "Está com o técnico para corrigir. Quando ele enviar outra vez, aparece aqui como versão nova.";
-      botoes = <Botao titulo="Retirar a devolução" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={reabrir} />;
+      botoes = <Botao titulo="Retirar a devolução" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={retirarDevolucao} />;
       break;
     default:
       return null;

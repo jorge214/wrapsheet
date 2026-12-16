@@ -6,7 +6,9 @@
 //   3) a folha (dados da produção TRANCADOS, os dias, o total) e "Enviar à
 //      produção";
 //   4) a confirmação do envio: o total, e o que a produtora vai ver — com o
-//      NIF e o IBAN ditos com todas as letras.
+//      NIF e o IBAN ditos com todas as letras. Enviar é a aprovação do técnico:
+//      a folha fecha quando a produtora aprovar também, e só reabre se o outro
+//      lado aceitar.
 // Depois de enviar: "Mudar uma hora" (demonstração) → "Alterações por
 // enviar" → "Enviar outra vez (v2)".
 //
@@ -41,8 +43,10 @@ import {
   type PerfilDemo,
   type Producao,
 } from "../../src/maquete/dados";
-import { aceitarConvite, enviarFolha, useProducoes } from "../../src/maquete/estado";
+import { aceitarConvite, aprovarTecnico, enviarFolha, fecharPedido, reabrir, useProducoes } from "../../src/maquete/estado";
+import { JanelaReabrir } from "../../src/maquete/janelas";
 import {
+  Aprovacoes,
   Botao,
   Cartao,
   COR,
@@ -159,6 +163,7 @@ export default function MaqueteTecnico() {
   }, [codigoDoLink, mudar]);
 
   const [confirmar, setConfirmar] = useState(false);
+  const [pedindo, setPedindo] = useState(false);
 
   // O lugar escolhido (passos 2 e 3), lido do estado da maquete
   const escolhido: LugarEncontrado | undefined = encontrarLugar(encontrarProducao(producoes, sessao.prodId), sessao.lugarId);
@@ -170,6 +175,7 @@ export default function MaqueteTecnico() {
     if (sessao.passo === 1) return;
     if (conviteMorto || (sessao.passo === 3 && escolhido?.lugar.estado === "convidado")) {
       setConfirmar(false);
+      setPedindo(false);
       mudar((s) => ({ ...sessaoNova(s.codigo, s.perfilId) }));
     }
   }, [conviteMorto, escolhido, sessao.passo, mudar]);
@@ -229,8 +235,11 @@ export default function MaqueteTecnico() {
   const lugar = escolhido?.lugar;
   const ult = lugar ? ultimoEnvio(lugar) : undefined;
   const porEnviar = !!(ult && folha && JSON.stringify(ult.folha) !== JSON.stringify(folha));
-  const fechada = lugar?.estado === "aprovada" || lugar?.estado === "paga";
+  const fechada = lugar?.estado === "aprovada";
   const devolvida = lugar?.estado === "devolvida";
+  const pedido = lugar?.pedidoReabrir;
+  /** Enviada mas sem a minha aprovação: foi reaberta */
+  const reaberta = lugar?.estado === "enviada" && !lugar.tecnicoAprovou;
   const proximaVersao = (lugar?.envios.length ?? 0) + 1;
   const ultimoDia = folha?.dias[folha.dias.length - 1];
   const podeMudarHora = !!ultimoDia && Number(ultimoDia.fim.slice(0, 2)) < 23;
@@ -248,13 +257,19 @@ export default function MaqueteTecnico() {
     const envio = enviarFolha(escolhido.producao.id, escolhido.lugar.id, folha, resumo);
     meusCodigos.add(escolhido.lugar.codigo);
     setConfirmar(false);
-    if (envio) toast.mostrar(`Enviada à produção · v${envio.versao}`);
+    if (envio) toast.mostrar(`Aprovada por ti e enviada · v${envio.versao}`);
+  };
+
+  const aprovarComoEsta = () => {
+    if (!escolhido) return;
+    const l = aprovarTecnico(escolhido.producao.id, escolhido.lugar.id);
+    toast.mostrar(l?.estado === "aprovada" ? "Aprovada pelos dois: a folha está fechada" : "Aprovada por ti. Falta a produtora.");
   };
 
   const trocarDeConvite = () => mudar((s) => sessaoNova("", s.perfilId));
 
   // Enviada e sem alterações: os quatro passos feitos, nenhum a meio
-  const passoAtivo = confirmar ? 4 : sessao.passo === 3 && !!ult && !porEnviar && !devolvida ? 5 : sessao.passo;
+  const passoAtivo = confirmar ? 4 : sessao.passo === 3 && !!ult && !porEnviar && !devolvida && !reaberta ? 5 : sessao.passo;
 
   // ─── Peças ──────────────────────────────────────────────────────────────────
 
@@ -576,10 +591,22 @@ export default function MaqueteTecnico() {
             COR.verde,
             COR.verdeFundo,
             "checkmark-circle",
-            lugar.estado === "paga" ? "Folha aprovada e paga" : "Folha aprovada pela produção",
-            "A folha está fechada: já não se muda nem se envia. Só a produção a pode reabrir.",
+            "Folha aprovada pelos dois",
+            "Aprovaste-a ao enviar, e a produtora aprovou também. Está fechada: ninguém a muda.",
             true
           )}
+        {reaberta &&
+          aviso(
+            COR.ambar,
+            COR.ambarFundo,
+            "lock-open-outline",
+            "A folha foi reaberta",
+            lugar.produtoraAprovou
+              ? "A produtora já a aprovou como está. Falta a tua aprovação; se mudares alguma coisa e enviares, ela tem de aprovar outra vez."
+              : "Corrige o que for preciso e envia outra vez, ou aprova-a como está. Voltam a ser precisas as duas aprovações.",
+            true
+          )}
+        <Aprovacoes lugar={lugar} eu="tecnico" />
 
         <RotuloSecao texto="Dados da produção" direita={<Ionicons name="lock-closed" size={14} color={COLORS.sub} />} />
         <Cartao>
@@ -625,17 +652,54 @@ export default function MaqueteTecnico() {
         </Cartao>
 
         {/* Ações */}
+        {fechada && porEnviar && !!ult && (
+          <View style={{ marginTop: 18, gap: 12 }}>
+            <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
+              Tens alterações que não chegaste a enviar. A versão aprovada pelos dois é a v{ult.versao}, sem elas.
+            </Text>
+            <Botao titulo={`Voltar à v${ult.versao} aprovada`} icone="arrow-undo-outline" tipo="contorno" onPress={() => mudar((s) => ({ ...s, folha: copia(ult.folha) }))} />
+          </View>
+        )}
+        {fechada && (
+          <View style={{ marginTop: 18, gap: 12 }}>
+            {pedido?.de === "produtora" ? (
+              <>
+                {aviso(COR.ambar, COR.ambarFundo, "lock-open-outline", "A produtora pediu para reabrir", `«${pedido.motivo}» Se aceitares, podes corrigir a folha, e voltam a ser precisas as duas aprovações.`, true)}
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                  <Botao titulo="Aceitar e reabrir" icone="lock-open-outline" onPress={() => { reabrir(producao.id, lugar.id); toast.mostrar("Folha reaberta"); }} />
+                  <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" onPress={() => { fecharPedido(producao.id, lugar.id); toast.mostrar("A folha continua fechada"); }} />
+                </View>
+              </>
+            ) : pedido ? (
+              <>
+                <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
+                  Pediste para reabrir: «{pedido.motivo}» Está à espera da produtora.
+                </Text>
+                <Botao titulo="Retirar o pedido" icone="arrow-undo-outline" tipo="contorno" onPress={() => { fecharPedido(producao.id, lugar.id); toast.mostrar("Pedido retirado"); }} />
+              </>
+            ) : (
+              <>
+                <Text style={{ fontSize: 14, color: COLORS.sub, lineHeight: 20 }}>
+                  Viste um erro? Pede para reabrir. A produtora tem de aceitar.
+                </Text>
+                <Botao titulo="Pedir para reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={() => setPedindo(true)} />
+              </>
+            )}
+          </View>
+        )}
         {!fechada && (
           <View style={{ marginTop: 18, gap: 12 }}>
             {!ult ? (
               <Botao titulo="Enviar à produção" icone="paper-plane-outline" larguraToda onPress={() => setConfirmar(true)} />
             ) : porEnviar || devolvida ? (
               <Botao titulo={`Enviar outra vez (v${proximaVersao})`} icone="paper-plane-outline" larguraToda onPress={() => setConfirmar(true)} />
+            ) : reaberta ? (
+              <Botao titulo="Aprovar como está" icone="checkmark" larguraToda fase2 onPress={aprovarComoEsta} />
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: COLORS.card, borderColor: COLORS.border, borderWidth: 1, borderRadius: 14, padding: 14 }}>
                 <Ionicons name="checkmark-circle" size={22} color={COR.verde} />
                 <Text style={{ flex: 1, fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-                  <Text style={{ fontWeight: "900" }}>Enviada · v{ult.versao}.</Text> A produção já tem esta versão. Se mudares
+                  <Text style={{ fontWeight: "900" }}>Enviada · v{ult.versao}.</Text> A produção já tem esta versão, aprovada por ti. Se mudares
                   alguma coisa, aparece "Alterações por enviar" e podes enviar outra vez.
                 </Text>
               </View>
@@ -687,7 +751,7 @@ export default function MaqueteTecnico() {
         botoes={
           <>
             <Botao titulo="Cancelar" tipo="contorno" onPress={() => setConfirmar(false)} />
-            <Botao titulo="Enviar" icone="paper-plane-outline" onPress={enviar} />
+            <Botao titulo="Aprovar e enviar" icone="paper-plane-outline" onPress={enviar} />
           </>
         }
       >
@@ -696,6 +760,13 @@ export default function MaqueteTecnico() {
           <Text style={{ fontSize: 30, fontWeight: "900", color: COLORS.text, marginTop: 4 }}>{dinheiro(t.ValorFinal)}</Text>
           <Text style={{ fontSize: 13, color: COLORS.sub, marginTop: 4, textAlign: "center" }}>
             {dinheiro(t.ValorBruto)} − IRS {dinheiro(t.IRS_valor)} + IVA {dinheiro(t.IVA_valor)}
+          </Text>
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", backgroundColor: COR.verdeFundo, borderColor: COR.verde, borderWidth: 1, borderRadius: 12, padding: 12 }}>
+          <Ionicons name="checkmark-circle" size={18} color={COR.verde} style={{ marginTop: 1 }} />
+          <Text style={{ flex: 1, fontSize: 14, color: COR.verde, lineHeight: 20, fontWeight: "700" }}>
+            Ao enviar, confirmas estas horas e valores: é a tua aprovação. A folha fecha quando a produtora aprovar também.
           </Text>
         </View>
 
@@ -720,7 +791,7 @@ export default function MaqueteTecnico() {
             {ult
               ? "A produtora passa a ver esta versão nova. A anterior fica guardada, para se saber o que mudou."
               : "O teu NIF e o teu IBAN só chegam à produtora agora, com este envio. Até aqui ela não viu nada da tua folha."}{" "}
-            Depois de enviares podes continuar a mudar a folha e enviar outra vez.
+            Enquanto a folha não fechar, podes mudá-la e enviar outra vez.
           </Text>
         </View>
       </JanelaMaquete>
@@ -736,6 +807,9 @@ export default function MaqueteTecnico() {
       sobreposto={
         <>
           {janela()}
+          {pedindo && escolhido && (
+            <JanelaReabrir prodId={escolhido.producao.id} lugarId={escolhido.lugar.id} de="tecnico" onFechar={() => setPedindo(false)} onPedido={() => toast.mostrar("Pedido enviado à produtora")} />
+          )}
           {toast.elemento}
         </>
       }

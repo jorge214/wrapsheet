@@ -2,19 +2,142 @@
 //
 // As janelas do ecrã da produção (lado da produtora, MAQUETE):
 //   - "Lembrar quem falta": a mensagem pronta, para copiar ou abrir no WhatsApp;
-//   - "Trocar pessoa" / "Cancelar convite": anula o código antigo e mostra o novo.
+//   - "Trocar pessoa" / "Cancelar convite": anula o código antigo e mostra o novo;
+//   - "Editar" um lugar (nome e função, com o mesmo convite) e a produção
+//     (agência, cliente/produto e logótipos).
+// E, dos dois lados, "Pedir para reabrir" uma folha já aprovada.
 // Montam-se só quando abertas (o estado nasce limpo de cada vez).
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
-import { funcaoDoLugar, nomeDoLugar, type Lugar, type Producao } from "./dados";
-import { cancelarConvite, trocarPessoa } from "./estado";
+import { funcaoDoLugar, nomeDoLugar, type Lado, type Logos, type Lugar, type Producao } from "./dados";
+import { cancelarConvite, editarLugar, editarProducao, pedirReabrir, trocarPessoa } from "./estado";
 import { linkWhatsApp, lugaresEmFalta, mensagemLembrete } from "./lembrete";
+import { EscolherLogos } from "./logos";
 import { Botao, COR, copiarTexto, JanelaMaquete, linkConviteAbsoluto } from "./ui";
 
 const semContorno = Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null;
+
+/** Um campo de texto com rótulo, dentro de uma janela. */
+function Campo({ rotulo, valor, mudar, exemplo, foco = false, confirmar }: { rotulo: string; valor: string; mudar: (v: string) => void; exemplo: string; foco?: boolean; confirmar?: () => void }) {
+  const { COLORS } = useTheme();
+  return (
+    <View style={{ gap: 5 }}>
+      <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>{rotulo}</Text>
+      <TextInput
+        value={valor}
+        onChangeText={mudar}
+        placeholder={exemplo}
+        placeholderTextColor={COLORS.sub}
+        accessibilityLabel={rotulo}
+        autoFocus={foco}
+        onSubmitEditing={confirmar}
+        style={[
+          { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: COLORS.text, backgroundColor: COLORS.bg, minWidth: 0 },
+          semContorno,
+        ]}
+      />
+    </View>
+  );
+}
+
+// ─── Editar a produção e um lugar ─────────────────────────────────────────────
+
+export function JanelaProducao({ p, onFechar }: { p: Producao; onFechar: () => void }) {
+  const { COLORS } = useTheme();
+  const [agencia, setAgencia] = useState(p.agencia ?? "");
+  const [cliente, setCliente] = useState(p.cliente ?? "");
+  const [logos, setLogos] = useState<Logos>(p.logos ?? {});
+  const guardar = () => {
+    editarProducao(p.id, { agencia, cliente, logos });
+    onFechar();
+  };
+  return (
+    <JanelaMaquete
+      visivel
+      onFechar={onFechar}
+      titulo="Logótipos, agência e cliente"
+      botoes={
+        <>
+          <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
+          <Botao titulo="Guardar" icone="checkmark" onPress={guardar} />
+        </>
+      }
+    >
+      <Campo rotulo="Agência (opcional)" valor={agencia} mudar={setAgencia} exemplo="ex.: Agência Bússola" />
+      <Campo rotulo="Cliente / produto (opcional)" valor={cliente} mudar={setCliente} exemplo="ex.: Café Serra" />
+      <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 18 }}>Servem para procurar a produção na lista e vão na folha da frente.</Text>
+      <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4, marginTop: 4 }}>Logótipos (opcional)</Text>
+      <EscolherLogos logos={logos} mudar={setLogos} />
+    </JanelaMaquete>
+  );
+}
+
+export function JanelaLugar({ p, lugar, indice, onFechar }: { p: Producao; lugar: Lugar; indice: number; onFechar: () => void }) {
+  const { COLORS } = useTheme();
+  const [nome, setNome] = useState(lugar.nome ?? "");
+  const [funcao, setFuncao] = useState(lugar.funcao ?? "");
+  const guardar = () => {
+    editarLugar(p.id, lugar.id, { nome, funcao });
+    onFechar();
+  };
+  return (
+    <JanelaMaquete
+      visivel
+      onFechar={onFechar}
+      titulo={`Lugar ${indice + 1}: nome e função`}
+      botoes={
+        <>
+          <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
+          <Botao titulo="Guardar" icone="checkmark" onPress={guardar} />
+        </>
+      }
+    >
+      <Campo rotulo="Nome (opcional)" valor={nome} mudar={setNome} exemplo="ex.: Rui Melo" foco confirmar={guardar} />
+      <Campo rotulo="Função (opcional)" valor={funcao} mudar={setFuncao} exemplo="ex.: Operador de Câmara" confirmar={guardar} />
+      <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 18 }}>
+        O convite ({lugar.codigo}) continua o mesmo. Se o lugar passou para outra pessoa, use "Trocar pessoa", que anula o
+        convite antigo. Quando a folha chegar, valem o nome e a função que o técnico lá tiver.
+      </Text>
+    </JanelaMaquete>
+  );
+}
+
+// ─── Pedir para reabrir (os dois lados) ───────────────────────────────────────
+
+export function JanelaReabrir({ prodId, lugarId, de, onFechar, onPedido }: { prodId: string; lugarId: string; de: Lado; onFechar: () => void; onPedido: () => void }) {
+  const { COLORS } = useTheme();
+  const [motivo, setMotivo] = useState("");
+  const tecnico = de === "tecnico";
+  const pedir = () => {
+    if (!motivo.trim()) return;
+    pedirReabrir(prodId, lugarId, de, motivo);
+    onFechar();
+    onPedido();
+  };
+  return (
+    <JanelaMaquete
+      visivel
+      onFechar={onFechar}
+      titulo="Pedir para reabrir"
+      botoes={
+        <>
+          <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
+          <Botao titulo="Enviar pedido" icone="lock-open-outline" desativado={!motivo.trim()} onPress={pedir} />
+        </>
+      }
+    >
+      <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22 }}>
+        {tecnico
+          ? "A folha está aprovada pelos dois. Se a produtora aceitar reabri-la, podes corrigi-la, e voltam a ser precisas as duas aprovações."
+          : "A folha está aprovada pelos dois. Se o técnico aceitar reabri-la, pode corrigi-la, e voltam a ser precisas as duas aprovações."}
+      </Text>
+      <Campo rotulo="Motivo" valor={motivo} mudar={setMotivo} exemplo="ex.: Falta a viatura de dia 25." foco confirmar={pedir} />
+    </JanelaMaquete>
+  );
+}
 
 // ─── Lembrar quem falta ───────────────────────────────────────────────────────
 
@@ -132,24 +255,6 @@ export function JanelaConvite({ p, acao, onFechar }: { p: Producao; acao: AcaoCo
     );
   }
 
-  const campo = (rotulo: string, valor: string, mudar: (v: string) => void, exemplo: string, foco = false) => (
-    <View style={{ gap: 5 }}>
-      <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>{rotulo}</Text>
-      <TextInput
-        value={valor}
-        onChangeText={mudar}
-        placeholder={exemplo}
-        placeholderTextColor={COLORS.sub}
-        accessibilityLabel={rotulo}
-        autoFocus={foco}
-        onSubmitEditing={confirmar}
-        style={[
-          { borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: COLORS.text, backgroundColor: COLORS.bg, minWidth: 0 },
-          semContorno,
-        ]}
-      />
-    </View>
-  );
 
   return (
     <JanelaMaquete
@@ -175,14 +280,18 @@ export function JanelaConvite({ p, acao, onFechar }: { p: Producao; acao: AcaoCo
               ? `${
                   lugar.estado === "devolvida"
                     ? `A folha de ${quem} está por corrigir e fica fora dos totais. Sem o convite já não a pode corrigir: para a contar como está, abra a folha e retire a devolução.`
-                    : `A folha que ${quem} já enviou fica na produção, com o valor dela.`
+                    : `A folha que ${quem} já enviou fica na produção, com o valor dela.${
+                        lugar.estado === "enviada" && !lugar.tecnicoAprovou
+                          ? " Mas foi reaberta e o técnico ainda não a voltou a aprovar: sem o convite, já não a pode fechar."
+                          : ""
+                      }`
                 } O convite novo fica num lugar novo, logo a seguir.`
               : `${quem} já tinha aceitado: deixa de poder enviar a folha para esta produção.`}
           </Text>
         </View>
       )}
-      {trocar && campo("Nome de quem entra (opcional)", nome, setNome, "ex.: Rui Melo", true)}
-      {trocar && campo("Função (opcional)", funcao, setFuncao, "ex.: Operador de Câmara")}
+      {trocar && <Campo rotulo="Nome de quem entra (opcional)" valor={nome} mudar={setNome} exemplo="ex.: Rui Melo" foco confirmar={confirmar} />}
+      {trocar && <Campo rotulo="Função (opcional)" valor={funcao} mudar={setFuncao} exemplo="ex.: Operador de Câmara" confirmar={confirmar} />}
     </JanelaMaquete>
   );
 }

@@ -16,10 +16,14 @@ import { novoDia } from "../storage/novoDia";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
-/** Estados de um lugar. aprovada/paga/devolvida são da Fase 2. */
-export type EstadoLugar = "convidado" | "aceite" | "enviada" | "aprovada" | "paga" | "devolvida";
+/** Estados de um lugar. aprovada/devolvida são da Fase 2.
+ *  "aprovada" = aprovada PELOS DOIS (técnico e produtora): a folha fechou.
+ *  Não há estado "paga": o pagamento é com a contabilidade da produtora, a 30,
+ *  60 ou mais dias, e a WrapSheet só regista horas, dias e valores (pai do
+ *  Jorge, 15/12/2026). */
+export type EstadoLugar = "convidado" | "aceite" | "enviada" | "aprovada" | "devolvida";
 
-export const ESTADOS_FASE2: readonly EstadoLugar[] = ["aprovada", "paga", "devolvida"];
+export const ESTADOS_FASE2: readonly EstadoLugar[] = ["aprovada", "devolvida"];
 export const eFase2 = (e: EstadoLugar) => ESTADOS_FASE2.includes(e);
 
 /** Rótulo em português simples de cada estado. */
@@ -28,7 +32,6 @@ export const ROTULO_ESTADO: Record<EstadoLugar, string> = {
   aceite: "Aceite",
   enviada: "Enviada",
   aprovada: "Aprovada",
-  paga: "Paga",
   devolvida: "Devolvida",
 };
 
@@ -67,7 +70,31 @@ export type Lugar = {
   /** O convite foi cancelado (ou a pessoa trocada) DEPOIS de enviar uma folha:
    *  a folha fica na produção, mas o código já não serve para entrar. */
   conviteFechado?: boolean;
+  /** As duas aprovações da ÚLTIMA versão enviada ("YYYY-MM-DDTHH:MM"). A folha
+   *  só fecha ("aprovada") com as duas, por qualquer ordem. Enviar conta como a
+   *  do técnico; uma versão nova anula a da produtora. */
+  tecnicoAprovou?: string;
+  produtoraAprovou?: string;
+  /** Pedido para reabrir uma folha fechada: o outro lado é que aceita. */
+  pedidoReabrir?: PedidoReabrir;
 };
+
+/** Os dois lados de uma folha. */
+export type Lado = "tecnico" | "produtora";
+export type PedidoReabrir = { de: Lado; motivo: string; em: string };
+
+/** Em que pé estão as aprovações, numa frase (lado da produtora). "" = nada a dizer. */
+export function situacaoAprovacao(l: Lugar): string {
+  if (l.estado === "aprovada") {
+    if (l.pedidoReabrir) return l.pedidoReabrir.de === "tecnico" ? "O técnico pediu para reabrir" : "Pedido para reabrir: à espera do técnico";
+    return "Aprovada pelos dois";
+  }
+  if (l.estado !== "enviada") return "";
+  if (l.tecnicoAprovou && !l.produtoraAprovou) return "Aprovada pelo técnico; falta a produtora";
+  if (!l.tecnicoAprovou && l.conviteFechado) return "Reaberta; o convite foi cancelado e o técnico já não pode aprovar";
+  if (!l.tecnicoAprovou && l.produtoraAprovou) return "Aprovada pela produtora; falta o técnico";
+  return "Reaberta; faltam as duas aprovações";
+}
 
 export type Departamento = {
   id: string;
@@ -82,12 +109,28 @@ export type Producao = {
   nif: string;
   inicio: string;          // YYYY-MM-DD
   fim: string;             // YYYY-MM-DD
-  /** Logótipo (data URI). Vazio = só o nome. */
-  logo?: string;
+  /** Agência e cliente/produto (opcionais): servem para procurar a produção. */
+  agencia?: string;
+  cliente?: string;
+  /** Até três logótipos (data URI). Sem nenhum = só o nome. */
+  logos?: Logos;
   departamentos: Departamento[];
   /** Códigos cancelados: já não abrem nada e nunca voltam a ser usados. */
   codigosAnulados?: string[];
 };
+
+/** De quem é cada logótipo, pela ordem em que aparecem. */
+export type DonoLogo = "produtora" | "agencia" | "cliente";
+export type Logos = Partial<Record<DonoLogo, string>>;
+export const DONOS_LOGO: readonly { dono: DonoLogo; rotulo: string }[] = [
+  { dono: "produtora", rotulo: "Produtora" },
+  { dono: "agencia", rotulo: "Agência" },
+  { dono: "cliente", rotulo: "Cliente / produto" },
+];
+
+/** Os logótipos que a produção tem, por ordem (produtora, agência, cliente). */
+export const logosDaProducao = (p: Pick<Producao, "logos">): { dono: DonoLogo; rotulo: string; uri: string }[] =>
+  DONOS_LOGO.flatMap(({ dono, rotulo }) => (p.logos?.[dono] ? [{ dono, rotulo, uri: p.logos[dono]! }] : []));
 
 /** Período para filtrar a folha da frente (datas inclusivas). */
 export type Periodo = { de: string; ate: string; rotulo: string };
@@ -350,6 +393,16 @@ export function demoMudarUmaHora(folha: FolhaMaquete): { folha: FolhaMaquete; re
 
 // ─── As três produções de exemplo ─────────────────────────────────────────────
 
+/** Um logótipo inventado (SVG num data URI), só para se ver onde ficam. */
+function logoExemplo(letras: string, nome: string, cor: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="96" viewBox="0 0 240 96">` +
+    `<circle cx="48" cy="48" r="34" fill="${cor}"/>` +
+    `<text x="48" y="59" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">${letras}</text>` +
+    `<text x="94" y="57" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="${cor}">${nome}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 const PRODUTORA = "Maré Alta Filmes";
 const NIF_PRODUTORA = "500 000 000";
 
@@ -357,7 +410,15 @@ const NIF_PRODUTORA = "500 000 000";
  *  pode mexer nelas à vontade). */
 export function criarDadosIniciais(): Producao[] {
   // ── A: Doce Lua — Natal (23–27 nov. 2026), estados todos misturados ──
-  const A = { nome: "Doce Lua — Natal", produtora: PRODUTORA, nif: NIF_PRODUTORA, inicio: "2026-11-23", fim: "2026-11-27" };
+  const A = {
+    nome: "Doce Lua — Natal", produtora: PRODUTORA, nif: NIF_PRODUTORA, inicio: "2026-11-23", fim: "2026-11-27",
+    agencia: "Agência Bússola", cliente: "Doce Lua",
+    logos: {
+      produtora: logoExemplo("MA", "Maré Alta", "#1f3a5f"),
+      agencia: logoExemplo("B", "Bússola", "#b4541a"),
+      cliente: logoExemplo("DL", "Doce Lua", "#6b2d5c"),
+    },
+  };
 
   // Miguel: v1 e v2 (na v2 a saída de dia 26 passou das 18:00 para as 21:00)
   const miguelDias = (fim26: string) => [
@@ -423,9 +484,9 @@ export function criarDadosIniciais(): Producao[] {
               { versao: 2, enviadoEm: "2026-11-27T21:05", folha: miguel("21:00"), resumoMudancas: "Dia 26: a saída passou das 18:00 para as 21:00." },
             ],
           },
-          { id: "dl-img-3", nome: PESSOAS.rita.nome, funcao: PESSOAS.rita.funcao, codigo: "T9MB3E", estado: "aprovada",
+          { id: "dl-img-3", nome: PESSOAS.rita.nome, funcao: PESSOAS.rita.funcao, codigo: "T9MB3E", estado: "aprovada", produtoraAprovou: "2026-11-27T10:15",
             envios: [{ versao: 1, enviadoEm: "2026-11-25T22:40", folha: rita }] },
-          { id: "dl-img-4", nome: PESSOAS.joao.nome, funcao: PESSOAS.joao.funcao, codigo: "W2DF6N", estado: "paga",
+          { id: "dl-img-4", nome: PESSOAS.joao.nome, funcao: PESSOAS.joao.funcao, codigo: "W2DF6N", estado: "aprovada", produtoraAprovou: "2026-11-27T10:20",
             envios: [{ versao: 1, enviadoEm: "2026-11-25T23:10", folha: joao }] },
         ],
       },
@@ -433,7 +494,7 @@ export function criarDadosIniciais(): Producao[] {
         id: "doce-lua-arte",
         nome: "Arte",
         lugares: [
-          { id: "dl-arte-1", nome: PESSOAS.sofia.nome, funcao: PESSOAS.sofia.funcao, codigo: "H5RZ7C", estado: "aprovada",
+          { id: "dl-arte-1", nome: PESSOAS.sofia.nome, funcao: PESSOAS.sofia.funcao, codigo: "H5RZ7C", estado: "aprovada", produtoraAprovou: "2026-11-28T09:40",
             envios: [{ versao: 1, enviadoEm: "2026-11-27T20:30", folha: sofia }] },
           { id: "dl-arte-2", nome: PESSOAS.tiago.nome, funcao: PESSOAS.tiago.funcao, codigo: "M3VK9S", estado: "devolvida",
             notaDevolucao: "Falta a refeição de dia 25.",
@@ -453,8 +514,12 @@ export function criarDadosIniciais(): Producao[] {
     ],
   };
 
-  // ── B: Banco Horizonte — Verão (6–8 jul. 2026), tudo pago ──
-  const B = { nome: "Banco Horizonte — Verão", produtora: PRODUTORA, nif: NIF_PRODUTORA, inicio: "2026-07-06", fim: "2026-07-08" };
+  // ── B: Banco Horizonte — Verão (6–8 jul. 2026), tudo aprovado ──
+  const B = {
+    nome: "Banco Horizonte — Verão", produtora: PRODUTORA, nif: NIF_PRODUTORA, inicio: "2026-07-06", fim: "2026-07-08",
+    agencia: "Agência Papagaio", cliente: "Banco Horizonte",
+    logos: { produtora: logoExemplo("MA", "Maré Alta", "#1f3a5f") },
+  };
   const diasB = (fim: string) => [
     dia({ data: "2026-07-06", inicio: "08:00", fim: "18:00", ref: 15, viat: 25 }),
     dia({ data: "2026-07-07", inicio: "08:00", fim, ref: 15, viat: 25 }),
@@ -468,11 +533,11 @@ export function criarDadosIniciais(): Producao[] {
         id: "banco-horizonte-imagem",
         nome: "Imagem",
         lugares: [
-          { id: "bh-img-1", nome: PESSOAS.miguel.nome, funcao: PESSOAS.miguel.funcao, codigo: "X7CP3D", estado: "paga",
+          { id: "bh-img-1", nome: PESSOAS.miguel.nome, funcao: PESSOAS.miguel.funcao, codigo: "X7CP3D", estado: "aprovada", produtoraAprovou: "2026-07-10T11:00",
             envios: [{ versao: 1, enviadoEm: "2026-07-08T20:00", folha: montarFolha(B, "Imagem", PESSOAS.miguel, diasB("20:00"), { salarioDia: 320, irs: IRS_EXEMPLO, iva: 23 }) }] },
-          { id: "bh-img-2", nome: PESSOAS.rita.nome, funcao: PESSOAS.rita.funcao, codigo: "F4HU8M", estado: "paga",
+          { id: "bh-img-2", nome: PESSOAS.rita.nome, funcao: PESSOAS.rita.funcao, codigo: "F4HU8M", estado: "aprovada", produtoraAprovou: "2026-07-10T11:02",
             envios: [{ versao: 1, enviadoEm: "2026-07-08T21:15", folha: montarFolha(B, "Imagem", PESSOAS.rita, diasB("19:00"), { salarioDia: 230, irs: IRS_EXEMPLO, iva: 23 }) }] },
-          { id: "bh-img-3", nome: PESSOAS.joao.nome, funcao: PESSOAS.joao.funcao, codigo: "Q9ZS2K", estado: "paga",
+          { id: "bh-img-3", nome: PESSOAS.joao.nome, funcao: PESSOAS.joao.funcao, codigo: "Q9ZS2K", estado: "aprovada", produtoraAprovou: "2026-07-10T11:05",
             envios: [{ versao: 1, enviadoEm: "2026-07-09T10:05", folha: montarFolha(B, "Imagem", PESSOAS.joao, diasB("18:00"), { salarioDia: 250, irs: IRS_EXEMPLO, iva: 23 }) }] },
         ],
       },
@@ -487,6 +552,8 @@ export function criarDadosIniciais(): Producao[] {
     nif: NIF_PRODUTORA,
     inicio: "2026-12-14",
     fim: "2026-12-16",
+    agencia: "Agência Bússola",
+    cliente: "Telecom Atlântico",
     departamentos: [
       {
         id: "telecom-atlantico-imagem",
@@ -507,13 +574,36 @@ export function criarDadosIniciais(): Producao[] {
     ],
   };
 
-  return [producaoA, producaoB, producaoC];
+  // Enviar é a aprovação do técnico: vale a hora do último envio
+  const todas = [producaoA, producaoB, producaoC];
+  for (const p of todas)
+    for (const { lugar } of todosLugares(p)) {
+      const env = ultimoEnvio(lugar);
+      if (env) lugar.tecnicoAprovou = env.enviadoEm;
+    }
+  return todas;
 }
 
 // ─── Procurar ─────────────────────────────────────────────────────────────────
 
 export const encontrarProducao = (producoes: Producao[], id?: string | null) =>
   producoes.find((p) => p.id === id);
+
+/** Minúsculas, sem acentos nem pontos: "Maré Alta" encontra-se com "mare". */
+const simples = (s: string) =>
+  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ.]/g, "");
+
+/** Procurar na lista: filme, produtora, agência, cliente/produto e datas.
+ *  Todas as palavras têm de aparecer; vazio = todas as produções. */
+export function procurarProducoes(producoes: Producao[], texto: string): Producao[] {
+  const palavras = simples(texto).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return producoes;
+  return producoes.filter((p) => {
+    const mes = (iso: string) => `${MESES[partes(iso).m - 1] ?? ""} ${partes(iso).a}`;
+    const onde = simples([p.nome, p.produtora, p.agencia, p.cliente, fmtPeriodo(p.inicio, p.fim), mes(p.inicio), mes(p.fim)].filter(Boolean).join(" "));
+    return palavras.every((w) => onde.includes(w));
+  });
+}
 
 export type LugarEncontrado = { producao: Producao; departamento: Departamento; lugar: Lugar; indice: number };
 

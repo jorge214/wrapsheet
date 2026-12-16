@@ -123,6 +123,11 @@ export default function LoginScreen() {
               {t("auth_no_account")} <Text style={{ fontWeight: "900" }}>{t("auth_register_link")}</Text>
             </Text>
           </Pressable>
+
+          {/* Só no site: dentro da app do iPhone não se fala de outras plataformas (regra 2.3.10 da Apple) */}
+          {Platform.OS === "web" && (
+            <Text style={[s.linkText, { textAlign: "center", fontSize: 13, marginTop: 16 }]}>{t("web_available_on")}</Text>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

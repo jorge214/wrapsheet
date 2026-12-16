@@ -17,8 +17,9 @@ import {
   gerarCodigo,
   type Departamento,
   type Envio,
-  type EstadoLugar,
   type FolhaMaquete,
+  type Lado,
+  type Logos,
   type Lugar,
   type Producao,
 } from "./dados";
@@ -71,7 +72,9 @@ export type NovaProducao = {
   nif: string;
   inicio: string; // YYYY-MM-DD
   fim: string;    // YYYY-MM-DD
-  logo?: string;
+  agencia?: string;
+  cliente?: string;
+  logos?: Logos;
   departamentos: { nome: string; lugares: number | { nome?: string; funcao?: string }[] }[];
 };
 
@@ -131,12 +134,23 @@ export function criarProducao(dados: NovaProducao): Producao {
     nif: dados.nif.trim(),
     inicio: dados.inicio,
     fim: dados.fim,
-    logo: dados.logo,
+    agencia: dados.agencia?.trim() || undefined,
+    cliente: dados.cliente?.trim() || undefined,
+    logos: dados.logos,
     departamentos,
   };
   producoes = [nova, ...producoes];
   emitir();
   return nova;
+}
+
+/** Muda a agência, o cliente/produto e os logótipos, em qualquer altura. O nome
+ *  do filme, a produtora, o NIF e as datas não: já estão nas folhas dos técnicos. */
+export function editarProducao(id: string, dados: { agencia?: string; cliente?: string; logos?: Logos }): void {
+  producoes = producoes.map((p) =>
+    p.id !== id ? p : { ...p, agencia: dados.agencia?.trim() || undefined, cliente: dados.cliente?.trim() || undefined, logos: dados.logos }
+  );
+  emitir();
 }
 
 /** Aplica `mexe` ao lugar (imutável). Devolve o lugar novo, ou undefined. */
@@ -158,8 +172,13 @@ function mexerNoLugar(prodId: string, lugarId: string, mexe: (l: Lugar) => Lugar
   return novo;
 }
 
-const mudarEstado = (estado: EstadoLugar) => (prodId: string, lugarId: string) =>
-  mexerNoLugar(prodId, lugarId, (l) => ({ ...l, estado }));
+/** O nome e a função indicativos de um lugar, com o mesmo convite. Depois de
+ *  haver folha enviada valem os que o técnico pôs na folha, e já não se mudam. */
+export function editarLugar(prodId: string, lugarId: string, quem: { nome?: string; funcao?: string }): Lugar | undefined {
+  return mexerNoLugar(prodId, lugarId, (l) =>
+    l.envios.length ? l : { ...l, nome: quem.nome?.trim() || undefined, funcao: quem.funcao?.trim() || undefined }
+  );
+}
 
 /** O técnico aceitou o convite (Convidado → Aceite). Não mexe noutros estados. */
 export function aceitarConvite(prodId: string, lugarId: string): Lugar | undefined {
@@ -197,7 +216,7 @@ function renovarConvite(prodId: string, lugarId: string, quem: { nome?: string; 
               : {
                   ...d,
                   lugares: d.lugares.flatMap((l) =>
-                    l.id !== lugarId ? [l] : temFolha ? [{ ...l, conviteFechado: true }, novo] : [novo]
+                    l.id !== lugarId ? [l] : temFolha ? [{ ...l, conviteFechado: true, pedidoReabrir: undefined }, novo] : [novo]
                   ),
                 }
           ),
@@ -219,7 +238,9 @@ export function cancelarConvite(prodId: string, lugarId: string): Lugar | undefi
 }
 
 /** O técnico envia a folha: nova versão (v1, v2…), estado "Enviada", e a nota
- *  de devolução (se havia) fica resolvida. Devolve o envio criado. */
+ *  de devolução (se havia) fica resolvida. Enviar é a aprovação DELE; a da
+ *  produtora, se já existia, era da versão anterior e cai. Uma folha fechada
+ *  não recebe versões novas. Devolve o envio criado. */
 export function enviarFolha(
   prodId: string,
   lugarId: string,
@@ -228,6 +249,7 @@ export function enviarFolha(
 ): Envio | undefined {
   let envio: Envio | undefined;
   mexerNoLugar(prodId, lugarId, (l) => {
+    if (l.estado === "aprovada") return l;
     envio = {
       versao: l.envios.length + 1,
       enviadoEm: agoraIso(),
@@ -235,23 +257,71 @@ export function enviarFolha(
       folha: JSON.parse(JSON.stringify(folha)),
       resumoMudancas: resumo || undefined,
     };
-    return { ...l, estado: "enviada", envios: [...l.envios, envio], notaDevolucao: undefined };
+    return {
+      ...l,
+      estado: "enviada",
+      envios: [...l.envios, envio],
+      notaDevolucao: undefined,
+      tecnicoAprovou: envio.enviadoEm,
+      produtoraAprovou: undefined,
+    };
   });
   return envio;
 }
 
-/** Fase 2: a produtora aprova (a folha fecha). */
-export const aprovar = mudarEstado("aprovada");
+// ─── Fase 2: aprovar a dois, devolver, reabrir ────────────────────────────────
 
-/** Fase 2: a produtora marca como paga. */
-export const marcarPaga = mudarEstado("paga");
+/** Um dos lados aprova a última versão enviada. A folha só fecha quando os dois
+ *  aprovaram, por qualquer ordem. Só vale numa folha enviada. */
+const aprovarComo = (lado: Lado) => (prodId: string, lugarId: string) =>
+  mexerNoLugar(prodId, lugarId, (l) => {
+    if (l.estado !== "enviada") return l;
+    const novo: Lugar = { ...l, [lado === "tecnico" ? "tecnicoAprovou" : "produtoraAprovou"]: agoraIso() };
+    return { ...novo, estado: novo.tecnicoAprovou && novo.produtoraAprovou ? "aprovada" : "enviada" };
+  });
 
-/** Fase 2: a produtora devolve a folha com uma nota. */
+/** A produtora aprova. */
+export const aprovar = aprovarComo("produtora");
+
+/** O técnico aprova sem enviar versão nova (só é preciso depois de reabrir:
+ *  enviar já conta como aprovação dele). */
+export const aprovarTecnico = aprovarComo("tecnico");
+
+/** A produtora devolve a folha com uma nota (e retira a aprovação dela, se a tinha dado). */
 export function devolver(prodId: string, lugarId: string, nota: string): Lugar | undefined {
-  return mexerNoLugar(prodId, lugarId, (l) => ({ ...l, estado: "devolvida", notaDevolucao: nota.trim() || undefined }));
+  return mexerNoLugar(prodId, lugarId, (l) => ({
+    ...l,
+    estado: "devolvida",
+    notaDevolucao: nota.trim() || undefined,
+    produtoraAprovou: undefined,
+  }));
 }
 
-/** Fase 2: só a produtora reabre uma folha aprovada/paga (volta a "Enviada"). */
+/** A produtora arrepende-se da devolução: a folha volta a contar como estava. */
+export function retirarDevolucao(prodId: string, lugarId: string): Lugar | undefined {
+  return mexerNoLugar(prodId, lugarId, (l) => (l.estado === "devolvida" ? { ...l, estado: "enviada", notaDevolucao: undefined } : l));
+}
+
+/** Um dos lados pede para reabrir uma folha fechada; o outro é que decide. */
+export function pedirReabrir(prodId: string, lugarId: string, de: Lado, motivo: string): Lugar | undefined {
+  return mexerNoLugar(prodId, lugarId, (l) =>
+    l.estado === "aprovada" && !l.conviteFechado && !l.pedidoReabrir ? { ...l, pedidoReabrir: { de, motivo: motivo.trim(), em: agoraIso() } } : l
+  );
+}
+
+/** O pedido cai (quem pediu desistiu, ou o outro lado não aceitou): a folha fica fechada. */
+export function fecharPedido(prodId: string, lugarId: string): Lugar | undefined {
+  return mexerNoLugar(prodId, lugarId, (l) => ({ ...l, pedidoReabrir: undefined }));
+}
+
+/** Reabre a folha (o outro lado aceitou o pedido): volta a "Enviada" e as DUAS
+ *  aprovações caem. */
 export function reabrir(prodId: string, lugarId: string): Lugar | undefined {
-  return mexerNoLugar(prodId, lugarId, (l) => ({ ...l, estado: l.envios.length ? "enviada" : "aceite" }));
+  return mexerNoLugar(prodId, lugarId, (l) => ({
+    ...l,
+    estado: l.envios.length ? "enviada" : "aceite",
+    pedidoReabrir: undefined,
+    tecnicoAprovou: undefined,
+    produtoraAprovou: undefined,
+  }));
 }

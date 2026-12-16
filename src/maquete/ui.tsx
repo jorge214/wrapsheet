@@ -3,7 +3,7 @@
 // Peças de ecrã partilhadas pela MAQUETE "WrapSheet Produção" (só web). O
 // aspeto copia o da app: monocromático, botões cheios na cor do texto com
 // raio 999, cartões de raio 16 com borda, títulos 28/900, rótulos de secção
-// 12/900 em maiúsculas. Verde = aprovada/paga; âmbar = devolvida/alterações
+// 12/900 em maiúsculas. Verde = aprovada; âmbar = devolvida/alterações
 // por enviar; o vermelho #c00000 só no selo "Publicidade".
 //
 // Nada aqui toca em window/document/navigator ao carregar o módulo (o `expo
@@ -25,7 +25,7 @@ import {
 
 import { fmtMoney } from "../export/buildPdfHtml";
 import { useTheme } from "../theme/ThemeProvider";
-import { caminhoConvite, eFase2, ROTULO_ESTADO, type EstadoLugar } from "./dados";
+import { caminhoConvite, eFase2, fmtDataHora, ROTULO_ESTADO, ultimoEnvio, type EstadoLugar, type Lado, type Lugar } from "./dados";
 import type { TotaisFrente } from "./frente";
 
 type NomeIcone = React.ComponentProps<typeof Ionicons>["name"];
@@ -244,7 +244,7 @@ export function CustoEquipa({
   compacto = false,
   style,
 }: {
-  totais: Pick<TotaisFrente, "bruto" | "irs" | "iva" | "valorFinal" | "contadas" | "tudoPago" | "porCorrigir">;
+  totais: Pick<TotaisFrente, "bruto" | "irs" | "iva" | "valorFinal" | "contadas" | "porCorrigir">;
   /** Texto curto ao lado do rótulo (ex.: o departamento) */
   detalhe?: string;
   /** Dentro de um cartão (lista de produções): sem caixa própria */
@@ -254,8 +254,8 @@ export function CustoEquipa({
   const { COLORS } = useTheme();
   const val = (n: number) => (t.contadas ? dinheiro(n) : "—");
   const segundos: [string, string][] = [
-    [t.tudoPago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal)],
-    [t.tudoPago ? "IRS retido" : "IRS a reter", val(t.irs)],
+    ["A transferir aos técnicos", val(t.valorFinal)],
+    ["IRS a reter", val(t.irs)],
     ["IVA", val(t.iva)],
   ];
   const rotulo = (
@@ -350,8 +350,7 @@ export function corDoEstado(estado: EstadoLugar, COLORS: { text: string; sub: st
     case "convidado": return { cor: COLORS.sub, cheia: false, fundo: undefined, icone: "mail-outline" as NomeIcone };
     case "aceite": return { cor: COLORS.text, cheia: false, fundo: undefined, icone: "person-outline" as NomeIcone };
     case "enviada": return { cor: COLORS.text, cheia: true, fundo: undefined, icone: "paper-plane-outline" as NomeIcone };
-    case "aprovada": return { cor: COR.verde, cheia: false, fundo: COR.verdeFundo, icone: "checkmark" as NomeIcone };
-    case "paga": return { cor: COR.verdeVivo, cheia: true, fundo: undefined, icone: "checkmark-done" as NomeIcone };
+    case "aprovada": return { cor: COR.verde, cheia: false, fundo: COR.verdeFundo, icone: "checkmark-done" as NomeIcone };
     case "devolvida": return { cor: COR.ambar, cheia: false, fundo: COR.ambarFundo, icone: "return-down-back" as NomeIcone };
   }
 }
@@ -364,6 +363,40 @@ export function EstadoChip({ estado, semFase2 = false }: { estado: EstadoLugar; 
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Etiqueta texto={ROTULO_ESTADO[estado]} cor={m.cor} cheia={m.cheia} fundo={m.fundo} icone={m.icone} />
       {!semFase2 && eFase2(estado) && <TagFase2 />}
+    </View>
+  );
+}
+
+/**
+ * As duas aprovações de uma folha, lado a lado: o técnico e a produtora, quem
+ * já aprovou e quando. Igual nos dois lados; `eu` só muda a forma de dizer.
+ */
+export function Aprovacoes({ lugar, eu }: { lugar: Lugar; eu: Lado }) {
+  const { COLORS } = useTheme();
+  const env = ultimoEnvio(lugar);
+  if (!env || lugar.estado === "devolvida") return null;
+  const lado = (de: Lado, quando?: string) => {
+    const nome = de === eu ? (eu === "tecnico" ? "Tu" : "A produtora") : de === "tecnico" ? "O técnico" : "A produtora";
+    return (
+      <View key={de} style={{ flexGrow: 1, flexBasis: 200, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: quando ? COR.verde : COLORS.border, backgroundColor: quando ? COR.verdeFundo : COLORS.card, borderRadius: 12, padding: 12 }}>
+        <Ionicons name={quando ? "checkmark-circle" : "ellipse-outline"} size={22} color={quando ? COR.verde : COLORS.sub} />
+        <View style={{ flex: 1 }}>
+          {/* O fundo verde é sempre claro: o texto vai na cor dele, não na do tema */}
+          <Text style={{ color: quando ? COR.verde : COLORS.text, fontSize: 14, fontWeight: "900" }}>{nome}</Text>
+          <Text style={{ color: quando ? COR.verde : COLORS.sub, fontSize: 13, marginTop: 1 }}>
+            {quando ? `${nome === "Tu" ? "Aprovaste" : "Aprovou"} a ${fmtDataHora(quando)}` : nome === "Tu" ? "Falta aprovares" : "Falta aprovar"}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+  return (
+    <View>
+      <RotuloSecao texto={`Aprovações da v${env.versao}`} direita={<TagFase2 />} />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+        {lado("tecnico", lugar.tecnicoAprovou)}
+        {lado("produtora", lugar.produtoraAprovou)}
+      </View>
     </View>
   );
 }

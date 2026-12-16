@@ -72,11 +72,13 @@ describe("custo da equipa (sem IVA)", () => {
     expect(PERFIS_DEMO.every((p) => p.irs === 23)).toBe(true);
   });
 
-  it("produção toda paga: a folha da frente diz que já foi transferido; a Doce Lua não", () => {
+  // O estado "Paga" acabou (pai do Jorge, 15/12/2026; OK do Jorge a 16/12): o
+  // pagamento é com a contabilidade da produtora, a WrapSheet não diz se já foi.
+  it("produção toda aprovada: sabe-se que sim, e nada fala em pago ou transferido", () => {
     const [a, b, c] = criarDadosIniciais();
-    expect([a, b, c].map((p) => frenteDaProducao(p).totais.tudoPago)).toEqual([false, true, false]);
-    expect(frenteHtml(b)).toContain("Transferido aos técnicos");
-    expect(frenteHtml(b)).not.toContain("A transferir");
+    expect([a, b, c].map((p) => resumoProducao(p).tudoAprovado)).toEqual([false, true, false]);
+    expect(frenteHtml(b)).toContain("A transferir aos técnicos");
+    for (const p of [a, b, c]) expect(frenteHtml(p)).not.toMatch(/\bpag[ao]s?\b|transferido/i);
   });
 
   it("o PDF diz o custo sem IVA e o que está por corrigir", () => {

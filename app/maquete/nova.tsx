@@ -1,16 +1,18 @@
 // app/maquete/nova.tsx
 //
 // MAQUETE "WrapSheet Produção" — lado da PRODUTORA: criar uma produção.
-// Nome, produtora, NIF, datas, logótipo (opcional) e departamentos com o nº de
-// lugares (nome e função de cada lugar são opcionais). "Criar" junta-a ao
+// Nome, produtora, NIF, datas, agência, cliente/produto e logótipos (opcionais,
+// também se põem depois) e departamentos com o nº de lugares (nome e função de
+// cada lugar são opcionais e também se escrevem depois). "Criar" junta-a ao
 // estado EM MEMÓRIA (src/maquete/estado.ts) e abre-a — nada é gravado.
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
-import { Image, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 
-import { fmtPeriodo } from "../../src/maquete/dados";
+import { fmtPeriodo, type Logos } from "../../src/maquete/dados";
 import { criarProducao } from "../../src/maquete/estado";
+import { EscolherLogos } from "../../src/maquete/logos";
 import {
   Botao,
   Cabecalho,
@@ -48,33 +50,12 @@ function proximaSemana(): { inicio: string; fim: string } {
   return { inicio: paraEcra(seg), fim: paraEcra(sex) };
 }
 
-// ─── Logótipo (só web: escolher um ficheiro de imagem) ────────────────────────
-
-function escolherImagem(aoEscolher: (dataUri: string) => void, aoFalhar: (msg: string) => void) {
-  if (Platform.OS !== "web" || typeof document === "undefined") return;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
-  input.onchange = () => {
-    const f = input.files?.[0];
-    if (!f) return;
-    if (f.size > 2_000_000) {
-      aoFalhar("A imagem é grande demais (máximo 2 MB).");
-      return;
-    }
-    const r = new FileReader();
-    r.onload = () => aoEscolher(String(r.result));
-    r.onerror = () => aoFalhar("Não foi possível ler a imagem.");
-    r.readAsDataURL(f);
-  };
-  input.click();
-}
 
 // ─── Departamentos ────────────────────────────────────────────────────────────
 
 type DepForm = { chave: number; nome: string; lugares: number; comNomes: boolean; nomes: string[]; funcoes: string[] };
 
-const SUGESTOES = ["Imagem", "Elétrica", "Maquinaria", "Arte", "Guarda-roupa", "Caracterização", "Som", "Produção"];
+const SUGESTOES = ["Imagem", "Iluminação", "Maquinaria", "Arte", "Guarda-roupa", "Caracterização", "Som", "Produção"];
 const MAX_LUGARES = 30;
 
 let proximaChave = 1;
@@ -92,10 +73,12 @@ export default function MaqueteNovaProducao() {
   const [datas] = useState(proximaSemana);
   const [inicio, setInicio] = useState(datas.inicio);
   const [fim, setFim] = useState(datas.fim);
-  const [logo, setLogo] = useState<string | undefined>();
+  const [agencia, setAgencia] = useState("");
+  const [cliente, setCliente] = useState("");
+  const [logos, setLogos] = useState<Logos>({});
   const [deps, setDeps] = useState<DepForm[]>(() => [novoDep("Imagem", 3), novoDep("Som", 2)]);
   const [tentou, setTentou] = useState(false);
-  const [erroLogo, setErroLogo] = useState<string | null>(null);
+
 
   const mexerDep = (chave: number, f: (d: DepForm) => DepForm) => setDeps((ds) => ds.map((d) => (d.chave === chave ? f(d) : d)));
 
@@ -122,7 +105,9 @@ export default function MaqueteNovaProducao() {
       nif,
       inicio: isoInicio,
       fim: isoFim,
-      logo,
+      agencia,
+      cliente,
+      logos,
       departamentos: deps.map((d) => ({
         nome: d.nome,
         lugares: d.comNomes
@@ -161,34 +146,17 @@ export default function MaqueteNovaProducao() {
           <Text style={{ color: COLORS.sub, fontSize: 13 }}>Período: {fmtPeriodo(isoInicio, isoFim)}</Text>
         )}
 
-        {/* Logótipo */}
+        <Fila wide={wide}>
+          <Campo rotulo="Agência (opcional)" valor={agencia} mudar={setAgencia} exemplo="ex.: Agência Bússola" />
+          <Campo rotulo="Cliente / produto (opcional)" valor={cliente} mudar={setCliente} exemplo="ex.: Café Serra" />
+        </Fila>
+
+        {/* Logótipos */}
         <View style={{ gap: 6 }}>
           <Text style={{ color: COLORS.sub, fontSize: 12, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>
-            Logótipo (opcional)
+            Logótipos (opcional)
           </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            {logo ? (
-              <Image source={{ uri: logo }} style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border }} resizeMode="contain" />
-            ) : (
-              <View style={{ width: 64, height: 64, borderRadius: 12, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.sub, alignItems: "center", justifyContent: "center" }}>
-                <Ionicons name="image-outline" size={24} color={COLORS.sub} />
-              </View>
-            )}
-            <Botao
-              titulo={logo ? "Trocar imagem" : "Escolher imagem"}
-              tipo="contorno"
-              pequeno
-              icone="cloud-upload-outline"
-              onPress={() => {
-                setErroLogo(null);
-                escolherImagem(setLogo, setErroLogo);
-              }}
-            />
-            {logo && <LinkTexto texto="Tirar" cor={COLORS.sub} onPress={() => setLogo(undefined)} />}
-          </View>
-          <Text style={{ color: erroLogo ? COLORS.danger : COLORS.sub, fontSize: 13 }}>
-            {erroLogo ?? "Aparece no cimo da folha da frente. Sem logótipo, vai o nome da produção."}
-          </Text>
+          <EscolherLogos logos={logos} mudar={setLogos} />
         </View>
       </Cartao>
 
@@ -196,7 +164,7 @@ export default function MaqueteNovaProducao() {
       <RotuloSecao texto="Departamentos e lugares" />
       <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
         Um lugar por técnico. Cada lugar recebe o seu convite (um código de 6 letras e um link). O nome e a função
-        são só uma ajuda para si: quem aceitar o convite preenche a folha com os dados dele.
+        são só uma ajuda para si e também se escrevem depois: quem aceitar o convite preenche a folha com os dados dele.
       </Text>
 
       <View style={{ gap: 12 }}>

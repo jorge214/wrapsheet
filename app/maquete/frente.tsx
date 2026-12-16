@@ -21,6 +21,7 @@ import {
   eFase2,
   fmtData,
   fmtPeriodo,
+  logosDaProducao,
   MESES,
   periodosDaProducao,
   type Periodo,
@@ -38,6 +39,7 @@ import {
 } from "../../src/maquete/frente";
 import { frenteHtml } from "../../src/maquete/frenteHtml";
 import { imprimirHtml } from "../../src/maquete/imprimir";
+import { LogosProducao } from "../../src/maquete/logos";
 import {
   Botao,
   Cabecalho,
@@ -214,6 +216,11 @@ export default function FolhaDaFrente() {
 
       {/* ── Cabeçalho da folha (como no papel) ── */}
       <RotuloSecao texto="Cabeçalho" />
+      {logosDaProducao(prod).length > 0 && (
+        <View style={{ marginBottom: 10 }}>
+          <LogosProducao p={prod} />
+        </View>
+      )}
       <CabecalhoFolha prod={prod} departamento={depId ? nomeDep : "Todos"} periodo={periodo} COLORS={COLORS} />
 
       {/* ── Um bloco por departamento ── */}
@@ -264,7 +271,8 @@ export default function FolhaDaFrente() {
               departamentos, a última página leva também o total da produção.
             </Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
-              No topo vai o nome (ou o logótipo) da produção.
+              No topo vão os logótipos da produção (produtora, agência e cliente) ou, se não houver nenhum, o nome. Em
+              baixo, pequena e a cinzento, a marca da WrapSheet.
             </Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
               Custo da equipa = o valor das folhas antes de IRS e IVA. A transferir = custo − IRS + IVA, a soma dos
@@ -325,6 +333,8 @@ function CabecalhoFolha({
     ["Departamento", departamento],
     ["Filme", prod.nome],
     ["Produtora", prod.produtora],
+    ...(prod.agencia ? ([["Agência", prod.agencia]] as [string, string][]) : []),
+    ...(prod.cliente ? ([["Cliente / produto", prod.cliente]] as [string, string][]) : []),
     ["NIF", prod.nif],
     ["Data", fmtData(agoraIso())],
     ["Período", fmtPeriodo(de, ate)],
@@ -596,7 +606,7 @@ function ResumoPorDepartamento({ blocos, totais, COLORS, largo }: { blocos: Fren
     ["Departamento", 1.4, "left"],
     ["Enviadas", 1, "right"],
     ["Custo (sem IVA)", 1.3, "right"],
-    ...(largo ? ([[totais.tudoPago ? "Transferido" : "A transferir", 1.3, "right"]] as [string, number, "right"][]) : []),
+    ...(largo ? ([["A transferir", 1.3, "right"]] as [string, number, "right"][]) : []),
   ];
   const linha = (nome: string, t: TotaisFrente, forte = false) => (
     <View

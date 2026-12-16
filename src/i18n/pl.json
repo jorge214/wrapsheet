@@ -459,6 +459,7 @@
   "auth_forgot_link": "Nie pamiętasz hasła?",
   "auth_no_account": "Nie masz konta?",
   "auth_register_link": "Zarejestruj się",
+  "web_available_on": "Dostępne na iPhone'a, Androida i komputer",
   "auth_send_email": "Wyślij e-mail",
   "auth_email_sent": "Jeśli istnieje konto z tym adresem e-mail, wysłaliśmy instrukcje resetowania hasła. Sprawdź też folder spam.",
   "auth_password": "Hasło",

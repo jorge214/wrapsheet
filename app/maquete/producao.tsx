@@ -4,14 +4,16 @@
 // produção, resumo (custo da equipa sem IVA, lugares, enviadas, em falta) e,
 // por departamento, os lugares com o estado, a versão enviada e o convite.
 // "Lembrar quem falta" prepara a mensagem; em cada lugar há "Trocar pessoa" e
-// "Cancelar convite" (o código antigo deixa de funcionar e nasce outro).
+// "Cancelar convite" (o código antigo deixa de funcionar e nasce outro). Também
+// se editam aqui, depois de criada: o nome e a função de cada lugar (enquanto
+// não há folha), a agência, o cliente/produto e os logótipos.
 //
 // A produtora só vê o que foi ENVIADO (nunca a folha que o técnico está a
 // preencher) — por isso aqui nunca aparece "Alterações por enviar".
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
-import { Image, Platform, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 
 import {
   caminhoConvite,
@@ -19,7 +21,9 @@ import {
   fmtDataHora,
   fmtPeriodo,
   funcaoDoLugar,
+  logosDaProducao,
   nomeDoLugar,
+  situacaoAprovacao,
   ultimoEnvio,
   type Departamento,
   type Lugar,
@@ -29,7 +33,8 @@ import { useProducao } from "../../src/maquete/estado";
 import { foraDoTotal, frenteDoDepartamento, linhaDaFrente, resumoProducao } from "../../src/maquete/frente";
 import { frenteHtml } from "../../src/maquete/frenteHtml";
 import { imprimirHtml } from "../../src/maquete/imprimir";
-import { JanelaConvite, JanelaLembrete, type AcaoConvite } from "../../src/maquete/janelas";
+import { JanelaConvite, JanelaLembrete, JanelaLugar, JanelaProducao, type AcaoConvite } from "../../src/maquete/janelas";
+import { LogosProducao } from "../../src/maquete/logos";
 import {
   Botao,
   Cabecalho,
@@ -66,6 +71,8 @@ export default function MaqueteProducao() {
   const wide = useIsWide();
   const [lembrar, setLembrar] = useState(false);
   const [acao, setAcao] = useState<AcaoConvite | null>(null);
+  const [editar, setEditar] = useState(false);
+  const [editarL, setEditarL] = useState<{ lugar: Lugar; indice: number } | null>(null);
 
   if (!p) {
     return (
@@ -98,6 +105,8 @@ export default function MaqueteProducao() {
           {toast.elemento}
           {lembrar && <JanelaLembrete p={p} onFechar={() => setLembrar(false)} />}
           {acao && <JanelaConvite p={p} acao={acao} onFechar={() => setAcao(null)} />}
+          {editar && <JanelaProducao p={p} onFechar={() => setEditar(false)} />}
+          {editarL && <JanelaLugar p={p} lugar={editarL.lugar} indice={editarL.indice} onFechar={() => setEditarL(null)} />}
         </>
       }
     >
@@ -138,9 +147,8 @@ export default function MaqueteProducao() {
         <Indicador rotulo="Em falta" valor={String(r.emFalta)} cor={r.emFalta ? COR.ambar : undefined} style={wide ? null : { flexBasis: 140 }} />
       </View>
       <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 8, lineHeight: 18 }}>
-        O custo da equipa soma a última versão que cada técnico enviou, antes de IRS e IVA, incluindo as folhas já
-        pagas. O que se transfere é esse valor menos o IRS e mais o IVA. As folhas devolvidas só contam quando
-        voltarem corrigidas.
+        O custo da equipa soma a última versão que cada técnico enviou, antes de IRS e IVA, aprovada ou não. O que se
+        transfere é esse valor menos o IRS e mais o IVA. As folhas devolvidas só contam quando voltarem corrigidas.
       </Text>
       {r.temFase2 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
@@ -148,7 +156,7 @@ export default function MaqueteProducao() {
           <Text style={{ color: COLORS.sub, fontSize: 13 }}>
             {[
               r.porEstado.aprovada && `${r.porEstado.aprovada} ${r.porEstado.aprovada === 1 ? "aprovada" : "aprovadas"}`,
-              r.porEstado.paga && `${r.porEstado.paga} ${r.porEstado.paga === 1 ? "paga" : "pagas"} (${dinheiro(r.totalPago)})`,
+
               r.porEstado.devolvida && `${r.porEstado.devolvida} ${r.porEstado.devolvida === 1 ? "devolvida" : "devolvidas"}`,
             ]
               .filter(Boolean)
@@ -159,11 +167,11 @@ export default function MaqueteProducao() {
 
       {/* ── Dados da produção ── */}
       <RotuloSecao texto="Dados da produção" direita={<SeloPublicidade />} />
-      <DadosProducao p={p} wide={wide} />
+      <DadosProducao p={p} wide={wide} editar={() => setEditar(true)} />
 
       {/* ── Departamentos ── */}
       {p.departamentos.map((d) => (
-        <BlocoDepartamento key={d.id} p={p} d={d} wide={wide} copiarLink={copiarLink} agir={setAcao} />
+        <BlocoDepartamento key={d.id} p={p} d={d} wide={wide} copiarLink={copiarLink} agir={setAcao} editar={(lugar, indice) => setEditarL({ lugar, indice })} />
       ))}
       {p.departamentos.length === 0 && (
         <Cartao style={{ marginTop: 18 }}>
@@ -185,7 +193,7 @@ export default function MaqueteProducao() {
 
 // ─── Dados da produção ────────────────────────────────────────────────────────
 
-function DadosProducao({ p, wide }: { p: Producao; wide: boolean }) {
+function DadosProducao({ p, wide, editar }: { p: Producao; wide: boolean; editar: () => void }) {
   const { COLORS } = useTheme();
   const linhas: [string, string][] = [
     ["Filme / anúncio", p.nome],
@@ -193,28 +201,34 @@ function DadosProducao({ p, wide }: { p: Producao; wide: boolean }) {
     ["NIF", p.nif || "—"],
     ["Datas", `${fmtData(p.inicio)} a ${fmtData(p.fim)}`],
   ];
+  const soDaProdutora: [string, string][] = [
+    ["Agência", p.agencia || "—"],
+    ["Cliente / produto", p.cliente || "—"],
+  ];
+  const campos = (xs: [string, string][]) => (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 10, columnGap: 24 }}>
+      {xs.map(([k, v]) => (
+        <View key={k} style={{ minWidth: wide ? 150 : 130, flexGrow: wide ? 0 : 1, flexBasis: wide ? undefined : 130 }}>
+          <Text style={{ color: COLORS.sub, fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>{k}</Text>
+          <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>{v}</Text>
+        </View>
+      ))}
+    </View>
+  );
+  const temLogos = logosDaProducao(p).length > 0;
   return (
-    <Cartao style={{ flexDirection: wide ? "row" : "column", gap: wide ? 16 : 12, alignItems: "flex-start" }}>
-      {p.logo ? (
-        <Image source={{ uri: p.logo }} style={{ width: wide ? 72 : 56, height: wide ? 72 : 56, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border }} resizeMode="contain" />
-      ) : (
-        <View style={{ width: wide ? 72 : 56, height: wide ? 72 : 56, borderRadius: 12, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.sub, alignItems: "center", justifyContent: "center", padding: 4 }}>
-          <Text style={{ color: COLORS.sub, fontSize: 10, fontWeight: "800", textAlign: "center" }}>sem logótipo</Text>
-        </View>
-      )}
-      <View style={{ flex: wide ? 1 : undefined, alignSelf: wide ? undefined : "stretch", minWidth: 0, gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 10, columnGap: 24 }}>
-          {linhas.map(([k, v]) => (
-            <View key={k} style={{ minWidth: wide ? 150 : 130, flexGrow: wide ? 0 : 1, flexBasis: wide ? undefined : 130 }}>
-              <Text style={{ color: COLORS.sub, fontSize: 11, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.4 }}>{k}</Text>
-              <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "700", marginTop: 2 }}>{v}</Text>
-            </View>
-          ))}
-        </View>
+    <Cartao style={{ gap: 14 }}>
+      <View style={{ gap: 8 }}>
+        {campos(linhas)}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Ionicons name="lock-closed" size={13} color={COLORS.sub} />
-          <Text style={{ color: COLORS.sub, fontSize: 13 }}>Estes dados vão trancados na folha de cada técnico.</Text>
+          <Text style={{ flex: 1, color: COLORS.sub, fontSize: 13 }}>Estes dados vão trancados na folha de cada técnico.</Text>
         </View>
+      </View>
+      <View style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14, gap: 12 }}>
+        {campos(soDaProdutora)}
+        {temLogos ? <LogosProducao p={p} /> : <Text style={{ color: COLORS.sub, fontSize: 13 }}>Sem logótipos: na folha da frente vai o nome da produção.</Text>}
+        <Botao titulo="Logótipos, agência e cliente" icone="create-outline" tipo="contorno" pequeno onPress={editar} />
       </View>
     </Cartao>
   );
@@ -228,12 +242,14 @@ function BlocoDepartamento({
   wide,
   copiarLink,
   agir,
+  editar,
 }: {
   p: Producao;
   d: Departamento;
   wide: boolean;
   copiarLink: (l: Lugar) => void;
   agir: (a: AcaoConvite) => void;
+  editar: (l: Lugar, indice: number) => void;
 }) {
   const { COLORS } = useTheme();
   const t = frenteDoDepartamento(p, d.id)?.totais;
@@ -251,7 +267,7 @@ function BlocoDepartamento({
       />
       <Cartao style={{ padding: 0, overflow: "hidden" }}>
         {d.lugares.map((l, i) => (
-          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} agir={agir} />
+          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} agir={agir} editar={editar} />
         ))}
         {d.lugares.length === 0 && <Text style={{ color: COLORS.sub, padding: 16 }}>Sem lugares.</Text>}
         {t && (
@@ -282,6 +298,7 @@ function LinhaLugar({
   primeira,
   copiarLink,
   agir,
+  editar,
 }: {
   p: Producao;
   l: Lugar;
@@ -290,12 +307,14 @@ function LinhaLugar({
   primeira: boolean;
   copiarLink: (l: Lugar) => void;
   agir: (a: AcaoConvite) => void;
+  editar: (l: Lugar, indice: number) => void;
 }) {
   const { COLORS } = useTheme();
   const env = ultimoEnvio(l);
   const semNome = !env && !l.nome;
   const funcao = funcaoDoLugar(l);
   const conviteAberto = l.estado === "convidado";
+  const situacao = situacaoAprovacao(l);
 
   // Quem é
   const quem = (
@@ -310,6 +329,12 @@ function LinhaLugar({
         <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 2 }} numberOfLines={2}>
           {funcao || (semNome ? "Sem nome: fica com quem aceitar o convite" : "Sem função indicada")}
         </Text>
+        {/* Com folha enviada valem o nome e a função que o técnico lá pôs */}
+        {!env && (
+          <View style={{ marginTop: 4 }}>
+            <LinkTexto texto={l.nome || l.funcao ? "Editar nome e função" : "Escrever nome e função"} cor={COLORS.sub} onPress={() => editar(l, indice)} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -328,6 +353,11 @@ function LinhaLugar({
             ? "Aceitou o convite; ainda não enviou a folha"
             : "Ainda não aceitou o convite"}
       </Text>
+      {!!situacao && (
+        <Text style={{ color: l.estado === "aprovada" && !l.pedidoReabrir ? COR.verde : l.estado === "enviada" && l.tecnicoAprovou ? COLORS.text : COR.ambar, fontSize: 13, fontWeight: "800" }}>
+          {situacao}
+        </Text>
+      )}
       {env && foraDoTotal(l.estado) && (
         <Text style={{ color: COR.ambar, fontSize: 13, fontWeight: "800" }}>
           Por corrigir: {dinheiro(linhaDaFrente(env.folha).bruto)} sem IVA, fora dos totais

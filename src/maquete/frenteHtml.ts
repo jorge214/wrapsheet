@@ -6,16 +6,17 @@
 // e o total geral. O número em destaque é o custo da equipa (sem IVA); as
 // folhas devolvidas aparecem a cinzento e ficam fora dos totais.
 //
-// No topo vai o logótipo da produção, ou o nome dela numa caixa quando não
-// há logótipo.
+// No topo vão os logótipos da produção (produtora, agência, cliente), ou o nome
+// dela numa caixa quando não há nenhum. No rodapé, a marca da WrapSheet.
 //
 // Tudo o que vem de fora passa pelo escapeHtml; dinheiro pelo fmtMoney.
 // Sem <script> (se um dia houver: barras das regex DUPLICADAS — ver CLAUDE.md).
-import { escapeHtml, fmtMoney, fmtNum } from "../export/buildPdfHtml";
+import { brandMark, escapeHtml, fmtMoney, fmtNum, getStrings } from "../export/buildPdfHtml";
 import {
   agoraIso,
   fmtData,
   fmtPeriodo,
+  logosDaProducao,
   MESES,
   ROTULO_ESTADO,
   type Periodo,
@@ -51,7 +52,8 @@ body { font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #1c1c1e; font-
 .pagina { page-break-after: always; break-after: page; }
 .pagina:last-child { page-break-after: auto; break-after: auto; }
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.logo { max-height: 42px; max-width: 180px; object-fit: contain; }
+.logos { display: flex; align-items: center; gap: 16px; }
+.logo { max-height: 42px; max-width: 150px; object-fit: contain; }
 .logo-txt { border: 1.5px solid #1c1c1e; border-radius: 6px; padding: 6px 10px; font-weight: 900;
   font-size: 13px; max-width: 320px; }
 .titulo { text-align: right; }
@@ -89,7 +91,7 @@ table.frente { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .resumo th { background: #1c1c1e; color: #fff; text-align: left; font-size: 8px; }
 .resumo td.n { text-align: right; }
 .resumo tr.total td { background: #eceef2; font-weight: 900; border-top: 1.5px solid #1c1c1e; font-size: 10px; }
-.rodape { margin-top: 6px; display: flex; justify-content: space-between; font-size: 7px; color: #8e8e93; }
+.rodape { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 7px; color: #6b6e75; }
 `;
 
 /** Larguras das colunas (somam 100 %): o nome e a função levam o espaço. */
@@ -137,8 +139,9 @@ function cabecalho(p: Producao, departamento: string, periodo: Periodo | undefin
   const de = periodo?.de ?? p.inicio;
   const ate = periodo?.ate ?? p.fim;
   const [ano, mes] = de.split("-").map(Number);
-  const logo = p.logo
-    ? `<img class="logo" src="${e(p.logo)}" alt="">`
+  const logos = logosDaProducao(p);
+  const logo = logos.length
+    ? `<div class="logos">${logos.map((l) => `<img class="logo" src="${e(l.uri)}" alt="${e(l.rotulo)}">`).join("")}</div>`
     : `<div class="logo-txt">${e(p.nome)}</div>`;
   const campo = (r: string, v: string) => `<td><span class="r">${e(r)}</span><span class="v">${e(v) || TRACO}</span></td>`;
   return `<div class="topo">${logo}
@@ -153,11 +156,13 @@ function cabecalho(p: Producao, departamento: string, periodo: Periodo | undefin
       ${campo("Período", fmtPeriodo(de, ate))}
       ${campo("Mês", MESES[mes - 1] ?? "")}
       ${campo("Ano", String(ano || ""))}
-    </tr></table>`;
+    </tr></table>${p.agencia || p.cliente ? `<table class="info"><tr>${campo("Agência", p.agencia ?? "")}${campo("Cliente / produto", p.cliente ?? "")}</tr></table>` : ""}`;
 }
 
+/** Em todas as páginas: a marca (o mesmo desenho das folhas dos técnicos, na
+ *  língua do documento), o aviso da maquete e a numeração. */
 const rodape = (n: number, total: number) =>
-  `<div class="rodape"><span>MAQUETE · dados de exemplo · WrapSheet Produção</span><span>Página ${n} de ${total}</span></div>`;
+  `<div class="rodape">${brandMark(getStrings("pt"), 9)}<span>MAQUETE · dados de exemplo</span><span>Página ${n} de ${total}</span></div>`;
 
 /** O número em destaque (custo sem IVA) e, em segundo plano, o resto. */
 function blocoCusto(rotulo: string, t: TotaisFrente): string {
@@ -167,8 +172,8 @@ function blocoCusto(rotulo: string, t: TotaisFrente): string {
   const pc = t.porCorrigir;
   return `<div class="custo">
     ${campo(`Custo da equipa (sem IVA) · ${rotulo}`, val(t.bruto))}
-    ${campo(t.tudoPago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal))}
-    ${campo(t.tudoPago ? "IRS retido" : "IRS a reter", val(t.irs))}
+    ${campo("A transferir aos técnicos", val(t.valorFinal))}
+    ${campo("IRS a reter", val(t.irs))}
     ${campo("IVA", val(t.iva))}
     ${pc.folhas ? campo(`Por corrigir (fora dos totais) · ${pc.folhas} ${pc.folhas === 1 ? "folha" : "folhas"}`, `${din(pc.bruto)} sem IVA`, "corrigir") : ""}
   </div>`;
@@ -186,7 +191,7 @@ function resumoGeral(blocos: FrenteDepartamento[], t: TotaisFrente): string {
   const linha = (nome: string, x: TotaisFrente, classe = "") =>
     `<tr${classe ? ` class="${classe}"` : ""}><td>${e(nome)}</td><td class="n">${x.comFolha} de ${x.lugares}</td><td class="n">${din(x.bruto)}</td><td class="n">${din(x.valorFinal)}</td><td class="n">${din(x.irs)}</td><td class="n">${din(x.iva)}</td><td class="n">${x.porCorrigir.folhas ? din(x.porCorrigir.bruto) : TRACO}</td></tr>`;
   return `<table class="resumo">
-    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Custo (sem IVA)</th><th>${t.tudoPago ? "Transferido" : "A transferir"}</th><th>${t.tudoPago ? "IRS retido" : "IRS a reter"}</th><th>IVA</th><th>Por corrigir (fora)</th></tr></thead>
+    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Custo (sem IVA)</th><th>A transferir</th><th>IRS a reter</th><th>IVA</th><th>Por corrigir (fora)</th></tr></thead>
     <tbody>${blocos.map((b) => linha(b.departamento, b.totais)).join("")}
       ${linha("Total geral", t, "total")}
     </tbody></table>`;
