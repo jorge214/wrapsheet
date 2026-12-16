@@ -101,6 +101,11 @@ describe("rodapé da marca: claquete e app grátis", () => {
     expect(marca(pubPdf("de"))).toContain("kostenlose App");
   });
 
+  it("no Brasil convida com 'Baixe o app', não com 'Descarrega'", () => {
+    expect(marca(pubPdf("pt-BR"))).toContain("Baixe o app grátis em wrapsheet-app.com");
+    expect(marca(pubPdf("pt"))).toContain("Descarrega a app grátis em wrapsheet-app.com");
+  });
+
   it("nunca nomeia plataformas", () => {
     for (const l of ["pt", "en", "es", "fr", "de", "it", "nl", "pl"]) {
       expect(marca(pubPdf(l))).not.toMatch(/android|iphone|ios\b|google|apple|play store|app store/i);

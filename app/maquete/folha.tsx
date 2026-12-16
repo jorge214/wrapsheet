@@ -27,7 +27,7 @@ import {
   type FolhaMaquete,
   type Lugar,
 } from "../../src/maquete/dados";
-import { aprovar, devolver, fecharPedido, reabrir, retirarDevolucao, useProducao } from "../../src/maquete/estado";
+import { aprovar, devolver, fecharPedido, reabrir, recusarPedido, retirarDevolucao, useProducao } from "../../src/maquete/estado";
 import { linhaDaFrente } from "../../src/maquete/frente";
 import { imprimirHtml } from "../../src/maquete/imprimir";
 import { JanelaReabrir } from "../../src/maquete/janelas";
@@ -244,7 +244,7 @@ export default function FolhaDoTecnico() {
         <Ionicons name="lock-closed" size={18} color={COLORS.text} />
         <Text style={{ flex: 1, color: COLORS.text, fontSize: 14, fontWeight: "800" }}>
           Só leitura: a produtora não pode mudar valores.
-          <Text style={{ color: COLORS.sub, fontWeight: "600" }}> Vê o que o técnico enviou{estado === "aprovada" ? "." : "; para corrigir, devolve-lhe a folha com uma nota."}</Text>
+          <Text style={{ color: COLORS.sub, fontWeight: "600" }}> Vê o que o técnico enviou{estado === "enviada" && !lugar.conviteFechado ? "; para corrigir, devolve-lhe a folha com uma nota." : "."}</Text>
         </Text>
       </View>
 
@@ -335,7 +335,15 @@ export default function FolhaDoTecnico() {
 
           {/* As duas aprovações e o que a produtora pode fazer (Fase 2) */}
           <Aprovacoes lugar={lugar} eu="produtora" />
-          <Acoes
+          {!ultimo ? (
+            // Aprovar ou devolver vale para a última versão: nunca com outra à vista
+            <Cartao style={{ marginTop: 16, padding: 14, gap: 10 }}>
+              <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20 }}>
+                Está a ver a v{envio.versao}. Aprovar ou devolver faz-se com a última versão à vista.
+              </Text>
+              <Botao titulo={`Ver a v${nEnvios}`} icone="arrow-forward" onPress={() => setEscolhido(null)} />
+            </Cartao>
+          ) : <Acoes
             lugar={lugar}
             nome={nome}
             largo={largo}
@@ -349,8 +357,9 @@ export default function FolhaDoTecnico() {
             retirarDevolucao={() => fazer(() => retirarDevolucao(prod.id, lugar.id), "Devolução retirada. A folha volta a contar.")}
             pedirReabrir={() => setPedindo(true)}
             aceitarReabrir={() => fazer(() => reabrir(prod.id, lugar.id), `Folha de ${nome} reaberta.`)}
-            fecharPedido={() => fazer(() => fecharPedido(prod.id, lugar.id), "A folha continua fechada.")}
-          />
+            recusarPedido={() => fazer(() => recusarPedido(prod.id, lugar.id), `A folha continua fechada. ${nome} fica a saber.`)}
+            retirarPedido={() => fazer(() => fecharPedido(prod.id, lugar.id), "Pedido retirado. A folha continua fechada.")}
+          />}
 
           {/* A folha */}
           <RotuloSecao texto={`A folha (v${envio.versao})`} />
@@ -393,7 +402,8 @@ function Acoes({
   retirarDevolucao,
   pedirReabrir,
   aceitarReabrir,
-  fecharPedido,
+  recusarPedido,
+  retirarPedido,
 }: {
   lugar: Lugar;
   nome: string;
@@ -403,7 +413,8 @@ function Acoes({
   retirarDevolucao: () => void;
   pedirReabrir: () => void;
   aceitarReabrir: () => void;
-  fecharPedido: () => void;
+  recusarPedido: () => void;
+  retirarPedido: () => void;
 }) {
   const { COLORS } = useTheme();
   // Convite cancelado: ninguém do outro lado pode corrigir, aprovar ou aceitar
@@ -421,7 +432,7 @@ function Acoes({
             ? `A folha foi reaberta. Pode aprová-la já; só fecha quando ${nome} aprovar também. Se ${nome} enviar uma versão nova, aprova-se essa.`
             : conviteFechado
               ? "O convite foi cancelado, por isso esta folha já não pode ser corrigida. Se está certa, aprove."
-              : `${nome} aprovou estas horas e valores ao enviar. Se concorda, aprove, e a folha fecha. Se falta alguma coisa, devolva com uma nota.`;
+              : `${nome} já aprovou estas horas e valores. Se concorda, aprove, e a folha fecha. Se falta alguma coisa, devolva com uma nota.`;
       botoes = !lugar.tecnicoAprovou && conviteFechado ? null : (
         <>
           {!lugar.produtoraAprovou && <Botao titulo="Aprovar" icone="checkmark" cor={COR.verde} fase2 onPress={aprovar} />}
@@ -439,14 +450,15 @@ function Acoes({
         botoes = (
           <>
             <Botao titulo="Aceitar e reabrir" icone="lock-open-outline" fase2 onPress={aceitarReabrir} />
-            <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" fase2 onPress={fecharPedido} />
+            <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" fase2 onPress={recusarPedido} />
           </>
         );
       } else if (pedido) {
         explica = `Pediu para reabrir a folha: «${pedido.motivo}» Está à espera que ${nome} aceite.`;
-        botoes = <Botao titulo="Retirar o pedido" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={fecharPedido} />;
+        botoes = <Botao titulo="Retirar o pedido" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={retirarPedido} />;
       } else {
-        explica = `Aprovada pelos dois: a folha está fechada e ninguém a muda. Para a corrigir, peça para reabrir; ${nome} tem de aceitar.`;
+        const recusa = lugar.pedidoRecusado?.de === "produtora" ? `${nome} não aceitou reabrir (${fmtDataHora(lugar.pedidoRecusado.em)}). ` : "";
+        explica = `${recusa}Aprovada pelos dois: a folha está fechada e ninguém a muda. Para a corrigir, peça para reabrir; ${nome} tem de aceitar.`;
         botoes = <Botao titulo="Pedir para reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={pedirReabrir} />;
       }
       break;

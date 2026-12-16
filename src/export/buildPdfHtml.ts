@@ -733,7 +733,10 @@ function pickLangStrings(locale: string, region?: string) {
 }
 
 export function getStrings(locale: string, region?: string) {
-  const base = pickLangStrings(locale, region);
+  const lingua = pickLangStrings(locale, region);
+  // A folha em pt-BR usa os textos de Portugal, mas o convite da marca é uma
+  // frase inteira e "descarrega" não se diz no Brasil.
+  const base = /^pt[-_]br/i.test(locale) ? { ...lingua, getApp: "Baixe o app grátis em" } : lingua;
   // Os NOMES DOS IMPOSTOS seguem a REGIÃO FISCAL, não a língua da app:
   // app em francês com região Portugal mostra IRS/IVA (não IR/TVA).
   if (region) {
@@ -782,11 +785,19 @@ export function brandMark(s: { madeWith: string; getApp: string }, fontPx = 10.5
  * páginas) — e com altura 0 o que transborda também abre página no Chromium.
  *
  * Quem não a quiser desliga-a no perfil ("Marca no PDF"); de origem está ligada.
+ *
+ * Na vertical o motor encolhe a folha inteira para a tabela caber (~25 %): o
+ * texto tem de nascer maior para sair impresso com os mesmos 6,5 a 8 pt.
  */
-export function withBrand(totaisHtml: string, s: { madeWith: string; getApp: string }, mostrar = true): string {
+export function withBrand(
+  totaisHtml: string,
+  s: { madeWith: string; getApp: string },
+  mostrar = true,
+  orientacao?: "portrait" | "landscape"
+): string {
   if (!mostrar) return totaisHtml; // o técnico desligou-a no perfil
   return `<div class="wsBrandWrap" style="position:relative;">${totaisHtml}` +
-    `<div class="wsBrand" style="position:absolute;left:0;bottom:1px;">${brandMark(s)}</div></div>`;
+    `<div class="wsBrand" style="position:absolute;left:0;bottom:1px;">${brandMark(s, orientacao === "portrait" ? 11.8 : 10.5)}</div></div>`;
 }
 
 export function escapeHtml(s: string) {
@@ -1459,7 +1470,7 @@ export function buildPdfHtml(
         <tr><th>${escapeHtml(s.irs)}</th><td>${fmt(totais.IRS_valor)}</td></tr>
         <tr><th>${escapeHtml(s.iva)}</th><td>${fmt(totais.IVA_valor)}</td></tr>
         <tr class="net"><th>${escapeHtml(s.vf)}</th><td>${fmt(totais.ValorFinal)}</td></tr>
-      </table>`, s, !extra?.semMarca)}
+      </table>`, s, !extra?.semMarca, extra?.orientation)}
 
       ${(() => {
         const ch = conditionsHtml(s, safeStr(perfil.nome), condicoes, extra);

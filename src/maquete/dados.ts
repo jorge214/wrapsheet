@@ -77,6 +77,8 @@ export type Lugar = {
   produtoraAprovou?: string;
   /** Pedido para reabrir uma folha fechada: o outro lado é que aceita. */
   pedidoReabrir?: PedidoReabrir;
+  /** O último pedido não foi aceite: quem pediu fica a saber. */
+  pedidoRecusado?: { de: Lado; em: string };
 };
 
 /** Os dois lados de uma folha. */
@@ -589,9 +591,10 @@ export function criarDadosIniciais(): Producao[] {
 export const encontrarProducao = (producoes: Producao[], id?: string | null) =>
   producoes.find((p) => p.id === id);
 
-/** Minúsculas, sem acentos nem pontos: "Maré Alta" encontra-se com "mare". */
+/** Minúsculas, sem acentos nem pontuação: "Maré Alta" encontra-se com "mare", e
+ *  "Doce Lua — Natal" escrito com um hífen normal. */
 const simples = (s: string) =>
-  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ.]/g, "");
+  s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ");
 
 /** Procurar na lista: filme, produtora, agência, cliente/produto e datas.
  *  Todas as palavras têm de aparecer; vazio = todas as produções. */

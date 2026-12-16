@@ -751,7 +751,7 @@ export default function ProfileEditScreen() {
           <View style={s.fieldWrapper}>
             <Text style={s.fieldLabel}>{t("pdf_brand_title", { defaultValue: "Marca no PDF" })}</Text>
             <Text style={s.fieldHint}>
-              {t("pdf_brand_hint", { defaultValue: "Uma linha pequena ao lado dos totais: «Feito com WrapSheet · wrapsheet-app.com». Ajuda outros técnicos a conhecer a app." })}
+              {t("pdf_brand_hint", { defaultValue: "O logótipo da app e duas linhas pequenas ao lado dos totais: «Feito com WrapSheet» e «Descarrega a app grátis em wrapsheet-app.com». Ajuda outros técnicos a conhecer a app." })}
             </Text>
             <View style={s.heRow}>
               {([true, false] as const).map((mostrar) => {

@@ -43,7 +43,7 @@ import {
   type PerfilDemo,
   type Producao,
 } from "../../src/maquete/dados";
-import { aceitarConvite, aprovarTecnico, enviarFolha, fecharPedido, reabrir, useProducoes } from "../../src/maquete/estado";
+import { aceitarConvite, aprovarTecnico, enviarFolha, fecharPedido, reabrir, recusarPedido, useProducoes } from "../../src/maquete/estado";
 import { JanelaReabrir } from "../../src/maquete/janelas";
 import {
   Aprovacoes,
@@ -586,13 +586,27 @@ export default function MaqueteTecnico() {
             `${lugar.notaDevolucao ? `«${lugar.notaDevolucao}» ` : ""}Corrige o que for preciso e envia outra vez.`,
             true
           )}
-        {fechada &&
+        {/* Um pedido da produtora espera por mim: vai no topo, no lugar do aviso verde */}
+        {fechada && pedido?.de === "produtora" && (
+          <View style={{ marginBottom: 12 }}>
+            {aviso(COR.ambar, COR.ambarFundo, "lock-open-outline", "A produtora pediu para reabrir", `«${pedido.motivo}» A folha está aprovada pelos dois. Se aceitares, podes corrigi-la, e voltam a ser precisas as duas aprovações.`, true)}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              <Botao titulo="Aceitar e reabrir" icone="lock-open-outline" onPress={() => { reabrir(producao.id, lugar.id); toast.mostrar("Folha reaberta"); }} />
+              <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" onPress={() => { recusarPedido(producao.id, lugar.id); toast.mostrar("A folha continua fechada"); }} />
+            </View>
+          </View>
+        )}
+        {fechada && pedido?.de !== "produtora" &&
           aviso(
             COR.verde,
             COR.verdeFundo,
             "checkmark-circle",
             "Folha aprovada pelos dois",
-            "Aprovaste-a ao enviar, e a produtora aprovou também. Está fechada: ninguém a muda.",
+            pedido
+              ? "Está fechada. Pediste para a reabrir e falta a produtora aceitar."
+              : lugar.pedidoRecusado?.de === "tecnico"
+                ? `A produtora não aceitou reabri-la (${fmtDataHora(lugar.pedidoRecusado.em)}). Continua fechada: ninguém a muda.`
+                : "Está fechada: ninguém a muda.",
             true
           )}
         {reaberta &&
@@ -652,25 +666,21 @@ export default function MaqueteTecnico() {
         </Cartao>
 
         {/* Ações */}
-        {fechada && porEnviar && !!ult && (
+        {porEnviar && !!ult && (
           <View style={{ marginTop: 18, gap: 12 }}>
             <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
-              Tens alterações que não chegaste a enviar. A versão aprovada pelos dois é a v{ult.versao}, sem elas.
+              {fechada
+                ? `Tens alterações que não chegaste a enviar. A versão aprovada pelos dois é a v${ult.versao}, sem elas.`
+                : reaberta
+                  ? `Tens alterações por enviar. Para aprovares a v${ult.versao} como está, volta primeiro a ela.`
+                  : `Tens alterações por enviar. A produção continua com a v${ult.versao}.`}
             </Text>
-            <Botao titulo={`Voltar à v${ult.versao} aprovada`} icone="arrow-undo-outline" tipo="contorno" onPress={() => mudar((s) => ({ ...s, folha: copia(ult.folha) }))} />
+            <Botao titulo={`Voltar à v${ult.versao}`} icone="arrow-undo-outline" tipo="contorno" onPress={() => mudar((s) => ({ ...s, folha: copia(ult.folha) }))} />
           </View>
         )}
-        {fechada && (
+        {fechada && pedido?.de !== "produtora" && (
           <View style={{ marginTop: 18, gap: 12 }}>
-            {pedido?.de === "produtora" ? (
-              <>
-                {aviso(COR.ambar, COR.ambarFundo, "lock-open-outline", "A produtora pediu para reabrir", `«${pedido.motivo}» Se aceitares, podes corrigir a folha, e voltam a ser precisas as duas aprovações.`, true)}
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-                  <Botao titulo="Aceitar e reabrir" icone="lock-open-outline" onPress={() => { reabrir(producao.id, lugar.id); toast.mostrar("Folha reaberta"); }} />
-                  <Botao titulo="Manter fechada" icone="lock-closed-outline" tipo="contorno" onPress={() => { fecharPedido(producao.id, lugar.id); toast.mostrar("A folha continua fechada"); }} />
-                </View>
-              </>
-            ) : pedido ? (
+            {pedido ? (
               <>
                 <Text style={{ fontSize: 14, color: COLORS.text, lineHeight: 20 }}>
                   Pediste para reabrir: «{pedido.motivo}» Está à espera da produtora.

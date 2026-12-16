@@ -283,7 +283,9 @@ export function JanelaConvite({ p, acao, onFechar }: { p: Producao; acao: AcaoCo
                     : `A folha que ${quem} já enviou fica na produção, com o valor dela.${
                         lugar.estado === "enviada" && !lugar.tecnicoAprovou
                           ? " Mas foi reaberta e o técnico ainda não a voltou a aprovar: sem o convite, já não a pode fechar."
-                          : ""
+                          : lugar.pedidoReabrir
+                            ? " O pedido para a reabrir cai, e a folha fica fechada como está."
+                            : ""
                       }`
                 } O convite novo fica num lugar novo, logo a seguir.`
               : `${quem} já tinha aceitado: deixa de poder enviar a folha para esta produção.`}

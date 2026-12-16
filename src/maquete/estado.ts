@@ -305,11 +305,18 @@ export function retirarDevolucao(prodId: string, lugarId: string): Lugar | undef
 /** Um dos lados pede para reabrir uma folha fechada; o outro é que decide. */
 export function pedirReabrir(prodId: string, lugarId: string, de: Lado, motivo: string): Lugar | undefined {
   return mexerNoLugar(prodId, lugarId, (l) =>
-    l.estado === "aprovada" && !l.conviteFechado && !l.pedidoReabrir ? { ...l, pedidoReabrir: { de, motivo: motivo.trim(), em: agoraIso() } } : l
+    l.estado === "aprovada" && !l.conviteFechado && !l.pedidoReabrir ? { ...l, pedidoReabrir: { de, motivo: motivo.trim(), em: agoraIso() }, pedidoRecusado: undefined } : l
   );
 }
 
-/** O pedido cai (quem pediu desistiu, ou o outro lado não aceitou): a folha fica fechada. */
+/** O outro lado não aceita: a folha fica fechada e quem pediu vê que não foi aceite. */
+export function recusarPedido(prodId: string, lugarId: string): Lugar | undefined {
+  return mexerNoLugar(prodId, lugarId, (l) =>
+    l.pedidoReabrir ? { ...l, pedidoReabrir: undefined, pedidoRecusado: { de: l.pedidoReabrir.de, em: agoraIso() } } : l
+  );
+}
+
+/** Quem pediu desistiu do pedido: a folha fica fechada, como estava. */
 export function fecharPedido(prodId: string, lugarId: string): Lugar | undefined {
   return mexerNoLugar(prodId, lugarId, (l) => ({ ...l, pedidoReabrir: undefined }));
 }
@@ -321,6 +328,7 @@ export function reabrir(prodId: string, lugarId: string): Lugar | undefined {
     ...l,
     estado: l.envios.length ? "enviada" : "aceite",
     pedidoReabrir: undefined,
+    pedidoRecusado: undefined,
     tecnicoAprovou: undefined,
     produtoraAprovou: undefined,
   }));

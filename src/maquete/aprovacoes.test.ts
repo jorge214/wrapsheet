@@ -33,6 +33,7 @@ import {
   getProducoes,
   pedirReabrir,
   reabrir,
+  recusarPedido,
   reporMaquete,
   retirarDevolucao,
   trocarPessoa,
@@ -130,8 +131,12 @@ describe("reabrir é a dois", () => {
     expect(situacaoAprovacao(lugar(RITA))).toBe("O técnico pediu para reabrir");
     pedirReabrir(P, RITA, "produtora", "Outro"); // um pedido de cada vez
     expect(lugar(RITA).pedidoReabrir?.de).toBe("tecnico");
-    fecharPedido(P, RITA);
-    expect(lugar(RITA)).toMatchObject({ estado: "aprovada", pedidoReabrir: undefined });
+    recusarPedido(P, RITA);
+    expect(lugar(RITA)).toMatchObject({ estado: "aprovada", pedidoReabrir: undefined, pedidoRecusado: { de: "tecnico" } });
+    pedirReabrir(P, RITA, "tecnico", "Outra vez."); // um pedido novo apaga a recusa
+    expect(lugar(RITA).pedidoRecusado).toBeUndefined();
+    fecharPedido(P, RITA); // desistir não é ser recusado
+    expect(lugar(RITA)).toMatchObject({ estado: "aprovada", pedidoReabrir: undefined, pedidoRecusado: undefined });
   });
 
   it("só se pede numa folha fechada e com o convite ativo", () => {
@@ -178,6 +183,8 @@ describe("procurar produções", () => {
     expect(acha("atlantico")).toEqual(["telecom-atlantico"]);
     expect(acha("mare alta")).toHaveLength(3);
     expect(acha("novembro 2026")).toEqual(["doce-lua"]);
+    expect(acha("Doce Lua - Natal")).toEqual(["doce-lua"]); // hífen normal em vez do travessão
+    expect(acha(" - ")).toHaveLength(3);
     expect(acha("bússola dezembro")).toEqual(["telecom-atlantico"]);
     expect(acha("não existe")).toEqual([]);
   });
