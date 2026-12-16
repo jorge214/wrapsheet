@@ -584,12 +584,15 @@ export function JanelaMaquete({
   onFechar,
   titulo,
   children,
+  aviso,
   botoes,
 }: {
   visivel: boolean;
   onFechar: () => void;
   titulo: string;
   children?: React.ReactNode;
+  /** Resposta a uma ação ("Link copiado."): fica sempre à vista, junto aos botões */
+  aviso?: string | null;
   /** Botões no fundo (ex.: <Botao tipo="contorno" titulo="Cancelar"/> <Botao titulo="Enviar"/>) */
   botoes?: React.ReactNode;
 }) {
@@ -602,6 +605,7 @@ export function JanelaMaquete({
         <View style={[s.janela, { backgroundColor: COLORS.card, borderColor: COLORS.border }]}>
           <Text style={{ fontSize: 20, fontWeight: "900", color: COLORS.text, marginBottom: 12 }}>{titulo}</Text>
           <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10 }}>{children}</ScrollView>
+          {!!aviso && <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: "800", marginTop: 12 }}>{aviso}</Text>}
           {botoes ? <View style={{ flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 10, marginTop: 18 }}>{botoes}</View> : null}
         </View>
       </View>

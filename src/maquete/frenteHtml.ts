@@ -120,8 +120,9 @@ function linhaTotais(rotulo: string, t: TotaisFrente): string {
   </tr>`;
 }
 
-function tabelaDepartamento(b: FrenteDepartamento): string {
-  const linhas = b.linhas.map((l) => {
+/** Uma página da tabela de um departamento; o total vai só na última. */
+function tabelaDepartamento(b: FrenteDepartamento, desta: FrenteDepartamento["linhas"], comTotal: boolean): string {
+  const linhas = desta.map((l) => {
     const fora = !!l.valores && foraDoTotal(l.estado);
     const nome = `${e(l.nome)}${fora ? `<span class="estado">Por corrigir · fora do total</span>` : l.valores ? (l.versao && l.versao > 1 ? ` <span class="estado">v${l.versao}</span>` : "") : `<span class="estado">${e(ROTULO_ESTADO[l.estado])} · sem folha enviada</span>`}`;
     const valores = l.valores
@@ -131,7 +132,7 @@ function tabelaDepartamento(b: FrenteDepartamento): string {
   }).join("");
   return `<table class="frente">${colgroup()}
     <thead><tr>${COLUNAS_FRENTE.map((c) => `<th>${e(c)}</th>`).join("")}</tr></thead>
-    <tbody>${linhas}${linhaTotais(`Total ${b.departamento}`, b.totais)}</tbody>
+    <tbody>${linhas}${comTotal ? linhaTotais(`Total ${b.departamento}`, b.totais) : ""}</tbody>
   </table>`;
 }
 
@@ -197,8 +198,22 @@ function resumoGeral(blocos: FrenteDepartamento[], t: TotaisFrente): string {
     </tbody></table>`;
 }
 
+/** Quantas linhas (lugares) cabem numa página com o cabeçalho, o total do
+ *  departamento, o custo e o rodapé. Medido em PDF: cabem 19; fica uma folga. */
+const LINHAS_POR_PAGINA = 17;
+
+/** O espaço do total da produção, medido em linhas da tabela (por excesso). */
+const linhasDoTotalGeral = (departamentos: number) => Math.ceil(4 + 0.85 * (departamentos + 2));
+
+/** As linhas de um departamento, partidas em páginas (pelo menos uma). */
+function emPaginas<T>(linhas: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < linhas.length; i += LINHAS_POR_PAGINA) out.push(linhas.slice(i, i + LINHAS_POR_PAGINA));
+  return out.length ? out : [[]];
+}
+
 export type OpcoesFrenteHtml = {
-  /** Só este departamento. Vazio = produção inteira (uma página por departamento + total geral). */
+  /** Só este departamento. Vazio = produção inteira (cada departamento começa numa página + total geral). */
   depId?: string;
   periodo?: Periodo;
   /** Data de emissão (YYYY-MM-DD). Vazio = hoje. */
@@ -211,18 +226,27 @@ export function frenteHtml(producao: Producao, o: OpcoesFrenteHtml = {}): string
   const um = o.depId ? frenteDoDepartamento(producao, o.depId, o.periodo) : undefined;
   const fp = um ? undefined : frenteDaProducao(producao, o.periodo);
   const blocos = um ? [um] : fp!.blocos;
-  const paginas = blocos.map((b, i) => {
-    const ultima = i === blocos.length - 1;
-    return `<section class="pagina">
-      ${cabecalho(producao, b.departamento, o.periodo, emitido)}
-      ${tabelaDepartamento(b)}
-      ${blocoCusto(b.departamento, b.totais)}
-      ${ultima && fp && blocos.length > 1 ? tabelaTotalGeral(fp.totais) + blocoCusto("produção inteira", fp.totais) + resumoGeral(blocos, fp.totais) : ""}
-      ${rodape(i + 1, blocos.length)}
-    </section>`;
+  const cabeca = (dep: string) => cabecalho(producao, dep, o.periodo, emitido);
+
+  // Uma entrada por página: um departamento grande continua na seguinte, com o
+  // cabeçalho e o rodapé dela, para a numeração bater certo com o papel
+  const corpos = blocos.flatMap((b) => {
+    const partes = emPaginas(b.linhas);
+    return partes.map((linhas, k) => {
+      const ultima = k === partes.length - 1;
+      return cabeca(k ? `${b.departamento} (continuação)` : b.departamento) + tabelaDepartamento(b, linhas, ultima) + (ultima ? blocoCusto(b.departamento, b.totais) : "");
+    });
   });
+  if (fp && blocos.length > 1) {
+    const geral = tabelaTotalGeral(fp.totais) + blocoCusto("produção inteira", fp.totais) + resumoGeral(blocos, fp.totais);
+    const naUltima = emPaginas(blocos[blocos.length - 1].linhas).pop()!.length;
+    if (naUltima + linhasDoTotalGeral(blocos.length) <= LINHAS_POR_PAGINA) corpos[corpos.length - 1] += geral;
+    else corpos.push(cabeca("Total da produção") + geral);
+  }
+  if (!corpos.length) corpos.push(`${cabeca("")}<p>Sem departamentos.</p>`);
+  const paginas = corpos.map((c, i) => `<section class="pagina">${c}${rodape(i + 1, corpos.length)}</section>`);
   const titulo = `Folha da frente — ${producao.nome}${um ? ` — ${um.departamento}` : ""}`;
   return `<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
 <title>${e(titulo)}</title><style>${CSS}</style></head>
-<body>${paginas.join("") || `<section class="pagina">${cabecalho(producao, "", o.periodo, emitido)}<p>Sem departamentos.</p></section>`}</body></html>`;
+<body>${paginas.join("")}</body></html>`;
 }

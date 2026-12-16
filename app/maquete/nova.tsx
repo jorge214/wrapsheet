@@ -10,7 +10,7 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
-import { DEPARTAMENTOS_SUGERIDOS, fmtPeriodo, type Logos } from "../../src/maquete/dados";
+import { chaveNome, DEPARTAMENTOS_SUGERIDOS, fmtPeriodo, type Logos } from "../../src/maquete/dados";
 import { criarProducao } from "../../src/maquete/estado";
 import { EscolherLogos } from "../../src/maquete/logos";
 import {
@@ -82,6 +82,8 @@ export default function MaqueteNovaProducao() {
 
   const mexerDep = (chave: number, f: (d: DepForm) => DepForm) => setDeps((ds) => ds.map((d) => (d.chave === chave ? f(d) : d)));
 
+  const repetido = deps.find((d, i) => d.nome.trim() && deps.findIndex((x) => chaveNome(x.nome) === chaveNome(d.nome)) < i);
+
   // Validação em palavras simples
   const isoInicio = lerData(inicio);
   const isoFim = lerData(fim);
@@ -90,11 +92,15 @@ export default function MaqueteNovaProducao() {
     produtora: produtora.trim() ? undefined : "Escreva o nome da produtora.",
     inicio: isoInicio ? undefined : "Data como 07/12/2026.",
     fim: !isoFim ? "Data como 11/12/2026." : isoInicio && isoFim < isoInicio ? "O fim não pode ser antes do início." : undefined,
-    deps: deps.some((d) => d.nome.trim() && d.lugares > 0) ? undefined : "Junte pelo menos um departamento com um lugar.",
+    deps: !deps.some((d) => d.nome.trim() && d.lugares > 0)
+      ? "Junte pelo menos um departamento com um lugar."
+      : repetido
+        ? `O departamento ${repetido.nome.trim()} está repetido. Junte os lugares num só.`
+        : undefined,
   };
   const valido = !Object.values(erros).some(Boolean);
   const totalLugares = deps.filter((d) => d.nome.trim()).reduce((s, d) => s + d.lugares, 0);
-  const nomesUsados = new Set(deps.map((d) => d.nome.trim().toLowerCase()));
+  const nomesUsados = new Set(deps.map((d) => chaveNome(d.nome)));
 
   function criar() {
     setTentou(true);
@@ -232,7 +238,7 @@ export default function MaqueteNovaProducao() {
       {/* Juntar departamento */}
       <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "800", marginTop: 14, marginBottom: 8 }}>Juntar departamento</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {DEPARTAMENTOS_SUGERIDOS.filter((n) => !nomesUsados.has(n.toLowerCase())).map((n) => (
+        {DEPARTAMENTOS_SUGERIDOS.filter((n) => !nomesUsados.has(chaveNome(n))).map((n) => (
           <BotaoJuntar key={n} texto={n} onPress={() => setDeps((ds) => [...ds, novoDep(n, 1)])} />
         ))}
         <BotaoJuntar texto="Outro" tracejado onPress={() => setDeps((ds) => [...ds, novoDep("", 1)])} />

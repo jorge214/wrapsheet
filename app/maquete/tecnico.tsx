@@ -24,7 +24,6 @@ import { Platform, Text, TextInput, View } from "react-native";
 import { calcProject } from "../../src/calc/project";
 import { fmtNum } from "../../src/export/buildPdfHtml";
 import {
-  CODIGO_DEMO_TECNICO,
   codigoAnulado,
   demoMudarUmaHora,
   encontrarLugar,
@@ -37,6 +36,7 @@ import {
   funcaoDoLugar,
   normalizarCodigo,
   PERFIS_DEMO,
+  todosLugares,
   ultimoEnvio,
   type FolhaMaquete,
   type LugarEncontrado,
@@ -188,11 +188,12 @@ export default function MaqueteTecnico() {
   const eMeu = !!achado && meusCodigos.has(achado.lugar.codigo) && achado.lugar.estado !== "convidado";
   const livre = !!achado && achado.lugar.estado === "convidado";
   // O atalho "para experimentar" segue o lugar da Ana, mesmo depois de a
-  // produtora lhe trocar o convite (o código de origem deixa de funcionar)
-  const codigoDemo =
-    encontrarProducao(producoes, "doce-lua")
-      ?.departamentos.flatMap((d) => d.lugares)
-      .find((l) => l.id.startsWith("dl-img-1") && !l.conviteFechado)?.codigo ?? CODIGO_DEMO_TECNICO;
+  // produtora lhe trocar o convite (o código de origem deixa de funcionar). Se o
+  // lugar foi tirado, serve outro ainda por aceitar; sem nenhum, não há atalho.
+  const lugares = producoes.flatMap((p) => todosLugares(p).map((x) => ({ ...x, producao: p })));
+  const demo =
+    lugares.find(({ lugar: l }) => l.id.startsWith("dl-img-1") && !l.conviteFechado) ??
+    lugares.find(({ lugar: l }) => l.estado === "convidado");
   const codigoOk = eMeu || livre;
 
   const continuarComCodigo = () => {
@@ -408,11 +409,13 @@ export default function MaqueteTecnico() {
         <View style={{ marginTop: 18 }}>
           <Botao titulo="Continuar" icone="arrow-forward" larguraToda desativado={!codigoOk} onPress={continuarComCodigo} />
         </View>
-        <View style={{ marginTop: 18, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          <Text style={{ fontSize: 13, color: COLORS.sub }}>Para experimentar:</Text>
-          <LinkTexto texto={`usar o código ${codigoDemo}`} onPress={() => mudar((s) => ({ ...s, codigo: codigoDemo }))} />
-          <Text style={{ fontSize: 13, color: COLORS.sub }}>(Doce Lua — Natal, Imagem)</Text>
-        </View>
+        {demo && (
+          <View style={{ marginTop: 18, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+            <Text style={{ fontSize: 13, color: COLORS.sub }}>Para experimentar:</Text>
+            <LinkTexto texto={`usar o código ${demo.lugar.codigo}`} onPress={() => mudar((s) => ({ ...s, codigo: demo.lugar.codigo }))} />
+            <Text style={{ fontSize: 13, color: COLORS.sub }}>({demo.producao.nome}, {demo.departamento.nome})</Text>
+          </View>
+        )}
       </Cartao>
     );
   };

@@ -172,6 +172,8 @@ function CartaoProducao({ p }: { p: Producao }) {
             <Etiqueta texto="Tudo aprovado" cor={COR.verde} cheia icone="checkmark-done" />
             <TagFase2 />
           </>
+        ) : r.lugares === 0 ? (
+          <Etiqueta texto="Sem lugares" cor={COLORS.sub} icone="people-outline" />
         ) : ninguem ? (
           <Etiqueta texto="À espera dos técnicos" cor={COLORS.sub} icone="hourglass-outline" />
         ) : (

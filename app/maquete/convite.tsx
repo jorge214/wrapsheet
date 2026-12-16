@@ -53,6 +53,13 @@ export default function MaqueteConvite() {
               ? `A produção cancelou o convite ${codigo}. Pede-lhe um link novo.`
               : `${codigo ? `Não há nenhum convite com o código ${codigo}.` : "Este link não traz código."} Confirma o link com quem to mandou, ou escreve o código na app.`}
           </Text>
+          {/* Na maquete nada é gravado: um convite criado agora só existe no separador onde nasceu */}
+          {!anulado && (
+            <Text style={{ fontSize: 13, color: COLORS.sub, textAlign: "center", lineHeight: 19 }}>
+              Isto é uma maquete: os convites criados nela só abrem no mesmo separador. Para ver um, usa "Ver convite" na
+              página da produção.
+            </Text>
+          )}
           <View style={{ marginTop: 6 }}>
             <Botao titulo="Escrever o código" icone="keypad-outline" onPress={() => ir("/maquete/tecnico")} />
           </View>

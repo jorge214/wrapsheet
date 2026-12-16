@@ -159,6 +159,7 @@ export function JanelaAcrescentar({ p, dep, onFechar }: { p: Producao; dep?: Dep
         visivel
         onFechar={onFechar}
         titulo={dep ? (varios ? "Lugares acrescentados" : "Lugar acrescentado") : "Departamento acrescentado"}
+        aviso={aviso}
         botoes={
           <>
             <Botao titulo="Fechar" tipo="contorno" onPress={onFechar} />
@@ -181,7 +182,6 @@ export function JanelaAcrescentar({ p, dep, onFechar }: { p: Producao; dep?: Dep
             {varios && <Botao titulo="Copiar link" tipo="contorno" pequeno onPress={() => copiar([l])} />}
           </View>
         ))}
-        {!!aviso && <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: "800" }}>{aviso}</Text>}
       </JanelaMaquete>
     );
   }
@@ -253,8 +253,8 @@ export function JanelaTirarLugar({ p, dep, lugar, indice, onFechar, onTirado }: 
       }
     >
       <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22 }}>
-        O lugar de {nomeDoLugar(lugar, indice)} sai da produção e o convite {lugar.codigo} deixa de funcionar. Ainda ninguém
-        o aceitou, por isso não se perde nenhuma folha.
+        {lugar.nome ? `O lugar de ${lugar.nome}` : `O ${nomeDoLugar(lugar, indice)}`} sai da produção e o convite {lugar.codigo} deixa
+        de funcionar. Ainda ninguém o aceitou, por isso não se perde nenhuma folha.
       </Text>
       {dep.lugares.length === 1 && (
         <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22, fontWeight: "800" }}>

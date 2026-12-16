@@ -90,12 +90,54 @@ describe("acrescentar um departamento", () => {
     expect(getProducoes()).toBe(antes);
   });
 
+  it("nomes noutro alfabeto só são iguais quando são mesmo iguais", () => {
+    expect(acrescentarLugares("doce-lua", { nomeDep: "Звук" }, [{}])).toBeDefined();
+    expect(acrescentarLugares("doce-lua", { nomeDep: "Арт" }, [{}])).toBeDefined();
+    expect(acrescentarLugares("doce-lua", { nomeDep: "звук" }, [{}])).toBeUndefined();
+  });
+
   it("dois departamentos novos têm ids diferentes, e cada um recebe os seus lugares", () => {
     const a = acrescentarLugares("doce-lua", { nomeDep: "Iluminação" }, [{}])!.departamento;
     const b = acrescentarLugares("doce-lua", { nomeDep: "Produção" }, [{}])!.departamento;
     expect(a.id).not.toBe(b.id);
     acrescentarLugares("doce-lua", { depId: b.id }, [{}, {}]);
     expect(doceLua().departamentos.map((d) => d.lugares.length)).toEqual([4, 3, 2, 1, 3]);
+  });
+});
+
+describe("folha da frente com muitos lugares", () => {
+  const paginas = (html: string) => html.split('<section class="pagina">').slice(1);
+  const juntar = (n: number) => acrescentarLugares("doce-lua", { depId: "doce-lua-imagem" }, Array.from({ length: n }, () => ({})));
+
+  // 17 linhas por página: 4 + 13 = 17 cabem numa; 4 + 36 = 40 pedem três (17 + 17 + 6)
+  it("parte-se em páginas, cada uma com cabeçalho, rodapé e o número certo", () => {
+    juntar(13);
+    expect(paginas(frenteHtml(doceLua(), { depId: "doce-lua-imagem" }))).toHaveLength(1);
+    juntar(23);
+    const ps = paginas(frenteHtml(doceLua(), { depId: "doce-lua-imagem" }));
+    expect(ps).toHaveLength(3);
+    ps.forEach((p, i) => {
+      expect(p).toContain("FOLHA DA FRENTE");
+      expect(p).toContain("Feito com");
+      expect(p).toContain(`Página ${i + 1} de 3`);
+      expect(p.includes("Imagem (continuação)")).toBe(i > 0);
+    });
+    // O total e o custo vão uma vez só, no fim
+    expect(ps.map((p) => p.includes("Total Imagem"))).toEqual([false, false, true]);
+    expect(ps.map((p) => p.includes('class="custo"'))).toEqual([false, false, true]);
+    // Nenhuma linha se perde nem se repete
+    const n = [...ps.join("").matchAll(/<tr><td class="c">(\d+)<\/td>/g)].map((m) => Number(m[1]));
+    expect(n).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  });
+
+  it("o total da produção vai para uma página só dele quando não cabe na última", () => {
+    // Som com 2 lugares: cabe, como sempre (3 páginas)
+    expect(paginas(frenteHtml(doceLua()))).toHaveLength(3);
+    acrescentarLugares("doce-lua", { depId: "doce-lua-som" }, Array.from({ length: 10 }, () => ({})));
+    const ps = paginas(frenteHtml(doceLua()));
+    expect(ps).toHaveLength(4);
+    expect(ps.map((p) => p.includes("Total geral"))).toEqual([false, false, false, true]);
+    expect(ps[3]).toContain("Página 4 de 4");
   });
 });
 
@@ -126,6 +168,7 @@ describe("tirar um lugar", () => {
     expect(prod("telecom-atlantico").departamentos).toEqual([]);
     // Sem nada, a folha da frente abre na mesma, e volta-se a acrescentar
     expect(frenteHtml(prod("telecom-atlantico"))).toContain("Sem departamentos.");
+    expect(frenteHtml(prod("telecom-atlantico"))).toContain("Página 1 de 1");
     expect(acrescentarLugares("telecom-atlantico", { nomeDep: "Som" }, [{}])).toBeDefined();
   });
 });

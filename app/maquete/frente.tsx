@@ -223,6 +223,14 @@ export default function FolhaDaFrente() {
       )}
       <CabecalhoFolha prod={prod} departamento={depId ? nomeDep : "Todos"} periodo={periodo} COLORS={COLORS} />
 
+      {dados.blocos.length === 0 && (
+        <Cartao style={{ marginTop: 18 }}>
+          <Text style={{ color: COLORS.sub, fontSize: 15, lineHeight: 21 }}>
+            Esta produção não tem departamentos. Acrescente-os na página da produção.
+          </Text>
+        </Cartao>
+      )}
+
       {/* ── Um bloco por departamento ── */}
       {dados.blocos.map((b) => (
         <View key={b.depId}>
@@ -267,8 +275,8 @@ export default function FolhaDaFrente() {
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: "800" }}>Como sai o PDF</Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
-              Folha A4 deitada, uma página por departamento, com os totais no fundo de cada uma. Com todos os
-              departamentos, a última página leva também o total da produção.
+              Folha A4 deitada. Cada departamento começa numa página, com os totais no fim, e continua na seguinte se
+              tiver muitos lugares. Com todos os departamentos, o PDF acaba com o total da produção.
             </Text>
             <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20 }}>
               No topo vão os logótipos da produção (produtora, agência e cliente) ou, se não houver nenhum, o nome. Em

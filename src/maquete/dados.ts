@@ -601,9 +601,13 @@ export const encontrarProducao = (producoes: Producao[], id?: string | null) =>
 const simples = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ");
 
-/** O departamento da produção com este nome ("iluminacao" = "Iluminação"). */
+/** Para comparar nomes de departamentos: "iluminacao" = "Iluminação". Um nome
+ *  noutro alfabeto não tem letras a–z, e compara-se como está. */
+export const chaveNome = (nome: string) => simples(nome).trim() || nome.trim().toLowerCase();
+
+/** O departamento da produção com este nome. */
 export const departamentoComNome = (p: Pick<Producao, "departamentos">, nome: string): Departamento | undefined =>
-  p.departamentos.find((d) => simples(d.nome).trim() === simples(nome).trim());
+  p.departamentos.find((d) => chaveNome(d.nome) === chaveNome(nome));
 
 /** Procurar na lista: filme, produtora, agência, cliente/produto e datas.
  *  Todas as palavras têm de aparecer; vazio = todas as produções. */
