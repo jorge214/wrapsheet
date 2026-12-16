@@ -53,6 +53,7 @@ const PASSOS: { icone: NomeIcone; titulo: string; texto: string }[] = [
 
 const FASE1 = [
   "Criar a produção, os departamentos e os lugares",
+  "Acrescentar lugares e departamentos também depois de criada, e tirar um lugar a mais",
   "Um convite por lugar (código de 6 letras e link)",
   "O técnico aceita, escolhe o perfil e recebe a folha já com os dados da produção",
   "Enviar à produção, e enviar outra vez depois de mudar (v1, v2…)",

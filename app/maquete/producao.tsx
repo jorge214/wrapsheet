@@ -6,7 +6,9 @@
 // "Lembrar quem falta" prepara a mensagem; em cada lugar há "Trocar pessoa" e
 // "Cancelar convite" (o código antigo deixa de funcionar e nasce outro). Também
 // se editam aqui, depois de criada: o nome e a função de cada lugar (enquanto
-// não há folha), a agência, o cliente/produto e os logótipos.
+// não há folha), a agência, o cliente/produto e os logótipos. Acrescentam-se
+// lugares e departamentos em qualquer altura, e tira-se um lugar a mais
+// enquanto ninguém aceitou o convite dele.
 //
 // A produtora só vê o que foi ENVIADO (nunca a folha que o técnico está a
 // preencher) — por isso aqui nunca aparece "Alterações por enviar".
@@ -29,14 +31,15 @@ import {
   type Lugar,
   type Producao,
 } from "../../src/maquete/dados";
-import { useProducao } from "../../src/maquete/estado";
+import { podeTirarLugar, useProducao } from "../../src/maquete/estado";
 import { foraDoTotal, frenteDoDepartamento, linhaDaFrente, resumoProducao } from "../../src/maquete/frente";
 import { frenteHtml } from "../../src/maquete/frenteHtml";
 import { imprimirHtml } from "../../src/maquete/imprimir";
-import { JanelaConvite, JanelaLembrete, JanelaLugar, JanelaProducao, type AcaoConvite } from "../../src/maquete/janelas";
+import { JanelaAcrescentar, JanelaConvite, JanelaLembrete, JanelaLugar, JanelaProducao, JanelaTirarLugar, type AcaoConvite } from "../../src/maquete/janelas";
 import { LogosProducao } from "../../src/maquete/logos";
 import {
   Botao,
+  BotaoJuntar,
   Cabecalho,
   Cartao,
   COR,
@@ -73,6 +76,9 @@ export default function MaqueteProducao() {
   const [acao, setAcao] = useState<AcaoConvite | null>(null);
   const [editar, setEditar] = useState(false);
   const [editarL, setEditarL] = useState<{ lugar: Lugar; indice: number } | null>(null);
+  // O departamento a que se juntam lugares; "novo" = departamento novo
+  const [juntar, setJuntar] = useState<Departamento | "novo" | null>(null);
+  const [tirar, setTirar] = useState<{ dep: Departamento; lugar: Lugar; indice: number } | null>(null);
 
   if (!p) {
     return (
@@ -107,6 +113,8 @@ export default function MaqueteProducao() {
           {acao && <JanelaConvite p={p} acao={acao} onFechar={() => setAcao(null)} />}
           {editar && <JanelaProducao p={p} onFechar={() => setEditar(false)} />}
           {editarL && <JanelaLugar p={p} lugar={editarL.lugar} indice={editarL.indice} onFechar={() => setEditarL(null)} />}
+          {juntar && <JanelaAcrescentar p={p} dep={juntar === "novo" ? undefined : juntar} onFechar={() => setJuntar(null)} />}
+          {tirar && <JanelaTirarLugar p={p} {...tirar} onFechar={() => setTirar(null)} onTirado={() => toast.mostrar("Lugar tirado")} />}
         </>
       }
     >
@@ -171,13 +179,26 @@ export default function MaqueteProducao() {
 
       {/* ── Departamentos ── */}
       {p.departamentos.map((d) => (
-        <BlocoDepartamento key={d.id} p={p} d={d} wide={wide} copiarLink={copiarLink} agir={setAcao} editar={(lugar, indice) => setEditarL({ lugar, indice })} />
+        <BlocoDepartamento
+          key={d.id}
+          p={p}
+          d={d}
+          wide={wide}
+          copiarLink={copiarLink}
+          agir={setAcao}
+          editar={(lugar, indice) => setEditarL({ lugar, indice })}
+          juntar={() => setJuntar(d)}
+          tirar={(lugar, indice) => setTirar({ dep: d, lugar, indice })}
+        />
       ))}
       {p.departamentos.length === 0 && (
         <Cartao style={{ marginTop: 18 }}>
           <Text style={{ color: COLORS.sub }}>Esta produção não tem departamentos.</Text>
         </Cartao>
       )}
+      <View style={{ marginTop: 18 }}>
+        <Botao titulo="Acrescentar departamento" icone="add" tipo="contorno" larguraToda={!wide} onPress={() => setJuntar("novo")} />
+      </View>
 
       <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", marginTop: 22 }}>
         <Ionicons name="eye-off-outline" size={18} color={COLORS.sub} style={{ marginTop: 1 }} />
@@ -243,6 +264,8 @@ function BlocoDepartamento({
   copiarLink,
   agir,
   editar,
+  juntar,
+  tirar,
 }: {
   p: Producao;
   d: Departamento;
@@ -250,6 +273,8 @@ function BlocoDepartamento({
   copiarLink: (l: Lugar) => void;
   agir: (a: AcaoConvite) => void;
   editar: (l: Lugar, indice: number) => void;
+  juntar: () => void;
+  tirar: (l: Lugar, indice: number) => void;
 }) {
   const { COLORS } = useTheme();
   const t = frenteDoDepartamento(p, d.id)?.totais;
@@ -267,9 +292,12 @@ function BlocoDepartamento({
       />
       <Cartao style={{ padding: 0, overflow: "hidden" }}>
         {d.lugares.map((l, i) => (
-          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} agir={agir} editar={editar} />
+          <LinhaLugar key={l.id} p={p} l={l} indice={i} wide={wide} primeira={i === 0} copiarLink={copiarLink} agir={agir} editar={editar} tirar={tirar} />
         ))}
         {d.lugares.length === 0 && <Text style={{ color: COLORS.sub, padding: 16 }}>Sem lugares.</Text>}
+        <View style={{ alignItems: "flex-start", borderTopWidth: 1, borderTopColor: COLORS.border, paddingHorizontal: 16, paddingVertical: 12 }}>
+          <BotaoJuntar texto="Acrescentar lugares" onPress={juntar} />
+        </View>
         {t && (
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", backgroundColor: COLORS.bg, borderTopWidth: 1, borderTopColor: COLORS.border, paddingHorizontal: 16, paddingVertical: 10 }}>
             <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "700" }}>
@@ -299,6 +327,7 @@ function LinhaLugar({
   copiarLink,
   agir,
   editar,
+  tirar,
 }: {
   p: Producao;
   l: Lugar;
@@ -308,6 +337,7 @@ function LinhaLugar({
   copiarLink: (l: Lugar) => void;
   agir: (a: AcaoConvite) => void;
   editar: (l: Lugar, indice: number) => void;
+  tirar: (l: Lugar, indice: number) => void;
 }) {
   const { COLORS } = useTheme();
   const env = ultimoEnvio(l);
@@ -395,6 +425,7 @@ function LinhaLugar({
         <View style={{ flexDirection: "row", columnGap: 14, rowGap: 6, flexWrap: "wrap" }}>
           <LinkTexto texto="Trocar pessoa" cor={COLORS.sub} onPress={() => agir({ modo: "trocar", lugar: l, indice })} />
           <LinkTexto texto="Cancelar convite" cor={COLORS.sub} onPress={() => agir({ modo: "cancelar", lugar: l, indice })} />
+          {podeTirarLugar(l) && <LinkTexto texto="Tirar lugar" cor={COLORS.sub} onPress={() => tirar(l, indice)} />}
         </View>
       )}
     </View>

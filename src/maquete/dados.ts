@@ -121,6 +121,11 @@ export type Producao = {
   codigosAnulados?: string[];
 };
 
+/** Os departamentos que se oferecem com um toque (qualquer outro escreve-se). */
+export const DEPARTAMENTOS_SUGERIDOS = ["Imagem", "Iluminação", "Maquinaria", "Arte", "Guarda-roupa", "Caracterização", "Som", "Produção"];
+/** Quantos lugares se criam de uma vez, no máximo. */
+export const MAX_LUGARES = 30;
+
 /** De quem é cada logótipo, pela ordem em que aparecem. */
 export type DonoLogo = "produtora" | "agencia" | "cliente";
 export type Logos = Partial<Record<DonoLogo, string>>;
@@ -595,6 +600,10 @@ export const encontrarProducao = (producoes: Producao[], id?: string | null) =>
  *  "Doce Lua — Natal" escrito com um hífen normal. */
 const simples = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ");
+
+/** O departamento da produção com este nome ("iluminacao" = "Iluminação"). */
+export const departamentoComNome = (p: Pick<Producao, "departamentos">, nome: string): Departamento | undefined =>
+  p.departamentos.find((d) => simples(d.nome).trim() === simples(nome).trim());
 
 /** Procurar na lista: filme, produtora, agência, cliente/produto e datas.
  *  Todas as palavras têm de aparecer; vazio = todas as produções. */

@@ -10,13 +10,15 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
-import { fmtPeriodo, type Logos } from "../../src/maquete/dados";
+import { DEPARTAMENTOS_SUGERIDOS, fmtPeriodo, type Logos } from "../../src/maquete/dados";
 import { criarProducao } from "../../src/maquete/estado";
 import { EscolherLogos } from "../../src/maquete/logos";
 import {
   Botao,
+  BotaoJuntar,
   Cabecalho,
   Cartao,
+  Contador,
   estiloToque,
   LinkTexto,
   PaginaMaquete,
@@ -55,8 +57,6 @@ function proximaSemana(): { inicio: string; fim: string } {
 
 type DepForm = { chave: number; nome: string; lugares: number; comNomes: boolean; nomes: string[]; funcoes: string[] };
 
-const SUGESTOES = ["Imagem", "Iluminação", "Maquinaria", "Arte", "Guarda-roupa", "Caracterização", "Som", "Produção"];
-const MAX_LUGARES = 30;
 
 let proximaChave = 1;
 const novoDep = (nome: string, lugares: number): DepForm => ({ chave: proximaChave++, nome, lugares, comNomes: false, nomes: [], funcoes: [] });
@@ -165,6 +165,7 @@ export default function MaqueteNovaProducao() {
       <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
         Um lugar por técnico. Cada lugar recebe o seu convite (um código de 6 letras e um link). O nome e a função
         são só uma ajuda para si e também se escrevem depois: quem aceitar o convite preenche a folha com os dados dele.
+        Se faltar alguém, pode acrescentar lugares e departamentos em qualquer altura.
       </Text>
 
       <View style={{ gap: 12 }}>
@@ -231,25 +232,10 @@ export default function MaqueteNovaProducao() {
       {/* Juntar departamento */}
       <Text style={{ color: COLORS.sub, fontSize: 13, fontWeight: "800", marginTop: 14, marginBottom: 8 }}>Juntar departamento</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {SUGESTOES.filter((n) => !nomesUsados.has(n.toLowerCase())).map((n) => (
-          <Pressable
-            key={n}
-            onPress={() => setDeps((ds) => [...ds, novoDep(n, 1)])}
-            accessibilityRole="button"
-            style={estiloToque({ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.card, paddingHorizontal: 12, paddingVertical: 7 })}
-          >
-            <Ionicons name="add" size={15} color={COLORS.text} />
-            <Text style={{ color: COLORS.text, fontWeight: "800", fontSize: 13 }}>{n}</Text>
-          </Pressable>
+        {DEPARTAMENTOS_SUGERIDOS.filter((n) => !nomesUsados.has(n.toLowerCase())).map((n) => (
+          <BotaoJuntar key={n} texto={n} onPress={() => setDeps((ds) => [...ds, novoDep(n, 1)])} />
         ))}
-        <Pressable
-          onPress={() => setDeps((ds) => [...ds, novoDep("", 1)])}
-          accessibilityRole="button"
-          style={estiloToque({ flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, borderWidth: 1, borderStyle: "dashed", borderColor: COLORS.sub, paddingHorizontal: 12, paddingVertical: 7 })}
-        >
-          <Ionicons name="add" size={15} color={COLORS.sub} />
-          <Text style={{ color: COLORS.sub, fontWeight: "800", fontSize: 13 }}>Outro</Text>
-        </Pressable>
+        <BotaoJuntar texto="Outro" tracejado onPress={() => setDeps((ds) => [...ds, novoDep("", 1)])} />
       </View>
       {!!erro("deps") && <Text style={{ color: COLORS.danger, fontSize: 13, fontWeight: "700", marginTop: 8 }}>{erro("deps")}</Text>}
 
@@ -328,28 +314,3 @@ function Fila({ wide, children }: { wide: boolean; children: React.ReactNode }) 
   return <View style={{ flexDirection: wide ? "row" : "column", gap: 14 }}>{children}</View>;
 }
 
-/** − n + (nº de lugares) */
-function Contador({ valor, mudar }: { valor: number; mudar: (n: number) => void }) {
-  const { COLORS } = useTheme();
-  const botao = (icone: "remove" | "add", alvo: number, desligado: boolean, rotulo: string) => (
-    <Pressable
-      onPress={desligado ? undefined : () => mudar(alvo)}
-      disabled={desligado}
-      accessibilityRole="button"
-      accessibilityLabel={rotulo}
-      style={desligado ? { width: 36, height: 36, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", justifyContent: "center", opacity: 0.4 } : estiloToque({ width: 36, height: 36, borderRadius: 999, borderWidth: 1, borderColor: COLORS.text, alignItems: "center", justifyContent: "center" })}
-    >
-      <Ionicons name={icone} size={18} color={COLORS.text} />
-    </Pressable>
-  );
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {botao("remove", valor - 1, valor <= 1, "Menos um lugar")}
-      <View style={{ minWidth: 74, alignItems: "center" }}>
-        <Text style={{ fontSize: 18, fontWeight: "900", color: COLORS.text }}>{valor}</Text>
-        <Text style={{ fontSize: 11, color: COLORS.sub, fontWeight: "700" }}>{valor === 1 ? "lugar" : "lugares"}</Text>
-      </View>
-      {botao("add", valor + 1, valor >= MAX_LUGARES, "Mais um lugar")}
-    </View>
-  );
-}

@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import {
   agoraIso,
   criarDadosIniciais,
+  departamentoComNome,
   encontrarLugar,
   encontrarProducao,
   funcaoDoLugar,
@@ -97,6 +98,19 @@ function slug(s: string): string {
   );
 }
 
+/** Quem a produtora espera num lugar (tudo opcional, só indicativo). */
+export type Quem = { nome?: string; funcao?: string };
+
+/** Um lugar por preencher, com o convite por aceitar. */
+const lugarNovo = (id: string, codigo: string, quem: Quem): Lugar => ({
+  id,
+  nome: quem.nome?.trim() || undefined,
+  funcao: quem.funcao?.trim() || undefined,
+  codigo,
+  estado: "convidado",
+  envios: [],
+});
+
 let contador = 0;
 
 /** Cria uma produção (com um convite por lugar) e devolve-a. */
@@ -116,14 +130,7 @@ export function criarProducao(dados: NovaProducao): Producao {
         lugares: lista.map((l: { nome?: string; funcao?: string }, li): Lugar => {
           const codigo = gerarCodigo(codigos);
           codigos.add(codigo);
-          return {
-            id: `${id}-${di + 1}-${li + 1}`,
-            nome: l.nome?.trim() || undefined,
-            funcao: l.funcao?.trim() || undefined,
-            codigo,
-            estado: "convidado",
-            envios: [],
-          };
+          return lugarNovo(`${id}-${di + 1}-${li + 1}`, codigo, l);
         }),
       };
     });
@@ -151,6 +158,65 @@ export function editarProducao(id: string, dados: { agencia?: string; cliente?: 
     p.id !== id ? p : { ...p, agencia: dados.agencia?.trim() || undefined, cliente: dados.cliente?.trim() || undefined, logos: dados.logos }
   );
   emitir();
+}
+
+/** Acrescenta lugares a uma produção já criada, cada um com o seu convite: no fim
+ *  de um departamento que já existe (`depId`) ou num departamento novo
+ *  (`nomeDep`). Os lugares e as folhas que já lá estão ficam como estavam.
+ *  Um departamento com um nome que já existe não se repete: devolve undefined. */
+export function acrescentarLugares(
+  prodId: string,
+  onde: { depId: string } | { nomeDep: string },
+  quem: Quem[]
+): { departamento: Departamento; lugares: Lugar[] } | undefined {
+  const p = encontrarProducao(producoes, prodId);
+  if (!p || !quem.length) return undefined;
+  const codigos = new Set(todosOsCodigos());
+  const lugares = quem.map((q) => {
+    const codigo = gerarCodigo(codigos);
+    codigos.add(codigo);
+    return lugarNovo(`${p.id}-${codigo.toLowerCase()}`, codigo, q);
+  });
+
+  let departamento: Departamento;
+  let departamentos: Departamento[];
+  if ("depId" in onde) {
+    const d = p.departamentos.find((x) => x.id === onde.depId);
+    if (!d) return undefined;
+    departamento = { ...d, lugares: [...d.lugares, ...lugares] };
+    departamentos = p.departamentos.map((x) => (x.id === d.id ? departamento : x));
+  } else {
+    const nome = onde.nomeDep.trim();
+    if (!nome || departamentoComNome(p, nome)) return undefined;
+    departamento = { id: `${p.id}-dep-${lugares[0].codigo.toLowerCase()}`, nome, lugares };
+    departamentos = [...p.departamentos, departamento];
+  }
+  producoes = producoes.map((x) => (x.id === prodId ? { ...x, departamentos } : x));
+  emitir();
+  return { departamento, lugares };
+}
+
+/** Só se tira um lugar que ninguém aceitou e que não tem folha. */
+export const podeTirarLugar = (l: Lugar) => l.estado === "convidado" && !l.envios.length;
+
+/** Tira um lugar a mais. O convite dele deixa de funcionar e, se era o último do
+ *  departamento, o departamento sai também. Devolve se tirou. */
+export function tirarLugar(prodId: string, lugarId: string): boolean {
+  const achado = encontrarLugar(encontrarProducao(producoes, prodId), lugarId);
+  if (!achado || !podeTirarLugar(achado.lugar)) return false;
+  producoes = producoes.map((p) =>
+    p.id !== prodId
+      ? p
+      : {
+          ...p,
+          codigosAnulados: [...(p.codigosAnulados ?? []), achado.lugar.codigo],
+          departamentos: p.departamentos
+            .map((d) => (d.id !== achado.departamento.id ? d : { ...d, lugares: d.lugares.filter((l) => l.id !== lugarId) }))
+            .filter((d) => d.id !== achado.departamento.id || d.lugares.length > 0),
+        }
+  );
+  emitir();
+  return true;
 }
 
 /** Aplica `mexe` ao lugar (imutável). Devolve o lugar novo, ou undefined. */
@@ -196,14 +262,7 @@ function renovarConvite(prodId: string, lugarId: string, quem: { nome?: string; 
   const antigo = achado.lugar;
   const temFolha = antigo.envios.length > 0;
   const codigo = gerarCodigo(todosOsCodigos());
-  const novo: Lugar = {
-    id: temFolha ? `${antigo.id}-${codigo.toLowerCase()}` : antigo.id,
-    nome: quem.nome?.trim() || undefined,
-    funcao: quem.funcao?.trim() || undefined,
-    codigo,
-    estado: "convidado",
-    envios: [],
-  };
+  const novo = lugarNovo(temFolha ? `${antigo.id}-${codigo.toLowerCase()}` : antigo.id, codigo, quem);
   producoes = producoes.map((p) =>
     p.id !== prodId
       ? p

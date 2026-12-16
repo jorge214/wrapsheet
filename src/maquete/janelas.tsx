@@ -4,7 +4,8 @@
 //   - "Lembrar quem falta": a mensagem pronta, para copiar ou abrir no WhatsApp;
 //   - "Trocar pessoa" / "Cancelar convite": anula o código antigo e mostra o novo;
 //   - "Editar" um lugar (nome e função, com o mesmo convite) e a produção
-//     (agência, cliente/produto e logótipos).
+//     (agência, cliente/produto e logótipos);
+//   - "Acrescentar" lugares ou um departamento, e "Tirar lugar" a mais.
 // E, dos dois lados, "Pedir para reabrir" uma folha já aprovada.
 // Montam-se só quando abertas (o estado nasce limpo de cada vez).
 import { Ionicons } from "@expo/vector-icons";
@@ -12,11 +13,21 @@ import React, { useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 
 import { useTheme } from "../theme/ThemeProvider";
-import { funcaoDoLugar, nomeDoLugar, type Lado, type Logos, type Lugar, type Producao } from "./dados";
-import { cancelarConvite, editarLugar, editarProducao, pedirReabrir, trocarPessoa } from "./estado";
+import {
+  departamentoComNome,
+  DEPARTAMENTOS_SUGERIDOS,
+  funcaoDoLugar,
+  nomeDoLugar,
+  type Departamento,
+  type Lado,
+  type Logos,
+  type Lugar,
+  type Producao,
+} from "./dados";
+import { acrescentarLugares, cancelarConvite, editarLugar, editarProducao, pedirReabrir, tirarLugar, trocarPessoa, type Quem } from "./estado";
 import { linkWhatsApp, lugaresEmFalta, mensagemLembrete } from "./lembrete";
 import { EscolherLogos } from "./logos";
-import { Botao, COR, copiarTexto, JanelaMaquete, linkConviteAbsoluto } from "./ui";
+import { Botao, BotaoJuntar, Contador, COR, copiarTexto, JanelaMaquete, linkConviteAbsoluto } from "./ui";
 
 const semContorno = Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : null;
 
@@ -101,6 +112,155 @@ export function JanelaLugar({ p, lugar, indice, onFechar }: { p: Producao; lugar
         O convite ({lugar.codigo}) continua o mesmo. Se o lugar passou para outra pessoa, use "Trocar pessoa", que anula o
         convite antigo. Quando a folha chegar, valem o nome e a função que o técnico lá tiver.
       </Text>
+    </JanelaMaquete>
+  );
+}
+
+// ─── Acrescentar lugares ou um departamento ───────────────────────────────────
+
+/** Com `dep`, junta lugares a esse departamento; sem ele, cria um novo. */
+export function JanelaAcrescentar({ p, dep, onFechar }: { p: Producao; dep?: Departamento; onFechar: () => void }) {
+  const { COLORS } = useTheme();
+  const [nomeDep, setNomeDep] = useState("");
+  const [quem, setQuem] = useState<Quem[]>([{}]);
+  const [feito, setFeito] = useState<{ departamento: Departamento; lugares: Lugar[] } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const repetido = !dep && !feito && !!nomeDep.trim() ? departamentoComNome(p, nomeDep) : undefined;
+  const pronto = !!dep || (!!nomeDep.trim() && !repetido);
+  const n = quem.length;
+
+  // Os que saem ao baixar o número são os últimos; o que se escreveu nos outros fica
+  const mudarN = (novo: number) => setQuem((q) => Array.from({ length: novo }, (_, i) => q[i] ?? {}));
+  const escrever = (i: number, campo: keyof Quem, v: string) => setQuem((q) => q.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
+  const confirmar = () => {
+    if (!pronto) return;
+    const r = acrescentarLugares(p.id, dep ? { depId: dep.id } : { nomeDep }, quem);
+    if (r) setFeito(r);
+    else onFechar();
+  };
+
+  if (feito) {
+    const indiceDe = (l: Lugar) => feito.departamento.lugares.indexOf(l);
+    const varios = feito.lugares.length > 1;
+    const copiar = async (ls: Lugar[]) => {
+      const texto = ls.length === 1
+        ? linkConviteAbsoluto(ls[0].codigo)
+        : ls.map((l) => `${feito.departamento.nome}, ${nomeDoLugar(l, indiceDe(l))}:\n${linkConviteAbsoluto(l.codigo)}`).join("\n\n");
+      const ok = await copiarTexto(texto);
+      setAviso(
+        ok
+          ? ls.length === 1 ? `Link de ${nomeDoLugar(ls[0], indiceDe(ls[0]))} copiado.` : "Links copiados."
+          : "Não deu para copiar. Use os códigos que estão aqui em cima."
+      );
+    };
+    return (
+      <JanelaMaquete
+        visivel
+        onFechar={onFechar}
+        titulo={dep ? (varios ? "Lugares acrescentados" : "Lugar acrescentado") : "Departamento acrescentado"}
+        botoes={
+          <>
+            <Botao titulo="Fechar" tipo="contorno" onPress={onFechar} />
+            <Botao titulo={varios ? "Copiar os links todos" : "Copiar link"} icone="link-outline" onPress={() => copiar(feito.lugares)} />
+          </>
+        }
+      >
+        <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22 }}>
+          {varios
+            ? `${feito.departamento.nome} tem mais ${feito.lugares.length} lugares, cada um com o seu convite. Mande a cada técnico o link dele.`
+            : `${feito.departamento.nome} tem mais um lugar, com este convite. Mande o link ao técnico.`}
+        </Text>
+        {feito.lugares.map((l) => (
+          <View key={l.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap", backgroundColor: COLORS.bg, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+            <View style={{ flexGrow: 1, flexBasis: 130, minWidth: 0 }}>
+              <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "800" }} numberOfLines={1}>{nomeDoLugar(l, indiceDe(l))}</Text>
+              {!!l.funcao && <Text style={{ color: COLORS.sub, fontSize: 13 }} numberOfLines={1}>{l.funcao}</Text>}
+            </View>
+            <Text selectable style={{ color: COLORS.text, fontSize: 18, fontWeight: "900", letterSpacing: 2 }}>{l.codigo}</Text>
+            {varios && <Botao titulo="Copiar link" tipo="contorno" pequeno onPress={() => copiar([l])} />}
+          </View>
+        ))}
+        {!!aviso && <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: "800" }}>{aviso}</Text>}
+      </JanelaMaquete>
+    );
+  }
+
+  return (
+    <JanelaMaquete
+      visivel
+      onFechar={onFechar}
+      titulo={dep ? `Acrescentar lugares: ${dep.nome}` : "Acrescentar departamento"}
+      botoes={
+        <>
+          <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
+          <Botao titulo={!dep ? "Acrescentar departamento" : n === 1 ? "Acrescentar 1 lugar" : `Acrescentar ${n} lugares`} icone="add" desativado={!pronto} onPress={confirmar} />
+        </>
+      }
+    >
+      {!dep && (
+        <>
+          <Campo rotulo="Nome do departamento" valor={nomeDep} mudar={setNomeDep} exemplo="ex.: Iluminação" foco />
+          {repetido && (
+            <Text style={{ color: COR.ambar, fontSize: 14, fontWeight: "800" }}>
+              O departamento {repetido.nome} já existe. Feche e use "Acrescentar lugares" nesse departamento.
+            </Text>
+          )}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {DEPARTAMENTOS_SUGERIDOS.filter((x) => !departamentoComNome(p, x) && x !== nomeDep).map((x) => (
+              <BotaoJuntar key={x} texto={x} onPress={() => setNomeDep(x)} />
+            ))}
+          </View>
+        </>
+      )}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: dep ? 0 : 4 }}>
+        <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "800", flexShrink: 1 }}>Quantos lugares?</Text>
+        <Contador valor={n} mudar={mudarN} />
+      </View>
+      {quem.map((q, i) => {
+        const numero = (dep?.lugares.length ?? 0) + i + 1;
+        return (
+          <View key={i} style={{ gap: 10, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 10 }}>
+            <Campo rotulo={`Lugar ${numero}: nome (opcional)`} valor={q.nome ?? ""} mudar={(v) => escrever(i, "nome", v)} exemplo="ex.: Rui Melo" />
+            <Campo rotulo={`Lugar ${numero}: função (opcional)`} valor={q.funcao ?? ""} mudar={(v) => escrever(i, "funcao", v)} exemplo="ex.: Operador de Câmara" />
+          </View>
+        );
+      })}
+      <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 18 }}>
+        Cada lugar recebe um convite novo. Os convites e as folhas que já existem ficam como estão.
+      </Text>
+    </JanelaMaquete>
+  );
+}
+
+export function JanelaTirarLugar({ p, dep, lugar, indice, onFechar, onTirado }: { p: Producao; dep: Departamento; lugar: Lugar; indice: number; onFechar: () => void; onTirado: () => void }) {
+  const { COLORS } = useTheme();
+  const tirar = () => {
+    const ok = tirarLugar(p.id, lugar.id);
+    onFechar();
+    if (ok) onTirado();
+  };
+  return (
+    <JanelaMaquete
+      visivel
+      onFechar={onFechar}
+      titulo="Tirar lugar"
+      botoes={
+        <>
+          <Botao titulo="Voltar" tipo="contorno" onPress={onFechar} />
+          <Botao titulo="Tirar lugar" icone="trash-outline" onPress={tirar} />
+        </>
+      }
+    >
+      <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22 }}>
+        O lugar de {nomeDoLugar(lugar, indice)} sai da produção e o convite {lugar.codigo} deixa de funcionar. Ainda ninguém
+        o aceitou, por isso não se perde nenhuma folha.
+      </Text>
+      {dep.lugares.length === 1 && (
+        <Text style={{ color: COLORS.text, fontSize: 15, lineHeight: 22, fontWeight: "800" }}>
+          É o único lugar de {dep.nome}: o departamento sai também.
+        </Text>
+      )}
     </JanelaMaquete>
   );
 }

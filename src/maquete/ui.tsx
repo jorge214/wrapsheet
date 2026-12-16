@@ -25,7 +25,7 @@ import {
 
 import { fmtMoney } from "../export/buildPdfHtml";
 import { useTheme } from "../theme/ThemeProvider";
-import { caminhoConvite, eFase2, fmtDataHora, ROTULO_ESTADO, ultimoEnvio, type EstadoLugar, type Lado, type Lugar } from "./dados";
+import { caminhoConvite, eFase2, fmtDataHora, MAX_LUGARES, ROTULO_ESTADO, ultimoEnvio, type EstadoLugar, type Lado, type Lugar } from "./dados";
 import type { TotaisFrente } from "./frente";
 
 type NomeIcone = React.ComponentProps<typeof Ionicons>["name"];
@@ -478,6 +478,59 @@ export function Botao({
         </View>
       )}
     </Pressable>
+  );
+}
+
+/** Um toque para juntar uma coisa: "+ Iluminação". */
+export function BotaoJuntar({ texto, onPress, tracejado = false }: { texto: string; onPress: () => void; tracejado?: boolean }) {
+  const { COLORS } = useTheme();
+  const cor = tracejado ? COLORS.sub : COLORS.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={estiloToque({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderStyle: tracejado ? "dashed" : "solid",
+        borderColor: tracejado ? COLORS.sub : COLORS.border,
+        backgroundColor: tracejado ? undefined : COLORS.card,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+      })}
+    >
+      <Ionicons name="add" size={15} color={cor} />
+      <Text style={{ color: cor, fontWeight: "800", fontSize: 13 }}>{texto}</Text>
+    </Pressable>
+  );
+}
+
+/** − n + (nº de lugares) */
+export function Contador({ valor, mudar }: { valor: number; mudar: (n: number) => void }) {
+  const { COLORS } = useTheme();
+  const botao = (icone: "remove" | "add", alvo: number, desligado: boolean, rotulo: string) => (
+    <Pressable
+      onPress={desligado ? undefined : () => mudar(alvo)}
+      disabled={desligado}
+      accessibilityRole="button"
+      accessibilityLabel={rotulo}
+      style={desligado ? { width: 36, height: 36, borderRadius: 999, borderWidth: 1, borderColor: COLORS.border, alignItems: "center", justifyContent: "center", opacity: 0.4 } : estiloToque({ width: 36, height: 36, borderRadius: 999, borderWidth: 1, borderColor: COLORS.text, alignItems: "center", justifyContent: "center" })}
+    >
+      <Ionicons name={icone} size={18} color={COLORS.text} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {botao("remove", valor - 1, valor <= 1, "Menos um lugar")}
+      <View style={{ minWidth: 74, alignItems: "center" }}>
+        <Text style={{ fontSize: 18, fontWeight: "900", color: COLORS.text }}>{valor}</Text>
+        <Text style={{ fontSize: 11, color: COLORS.sub, fontWeight: "700" }}>{valor === 1 ? "lugar" : "lugares"}</Text>
+      </View>
+      {botao("add", valor + 1, valor >= MAX_LUGARES, "Mais um lugar")}
+    </View>
   );
 }
 
