@@ -250,7 +250,11 @@ export default function FolhaDoTecnico() {
               <TagFase2 />
             </View>
             {!!lugar.notaDevolucao && <Text style={{ color: COLORS.text, fontSize: 15 }}>«{lugar.notaDevolucao}»</Text>}
-            <Text style={{ color: COR.ambar, fontSize: 13 }}>À espera que {nome} corrija e envie outra vez.</Text>
+            <Text style={{ color: COR.ambar, fontSize: 13 }}>
+              {lugar.conviteFechado
+                ? `O convite foi cancelado: ${nome} já não pode corrigir. Para contar a folha como está, retire a devolução.`
+                : `À espera que ${nome} corrija e envie outra vez.`}
+            </Text>
           </View>
         </View>
       )}
@@ -324,6 +328,7 @@ export default function FolhaDoTecnico() {
           {/* Ações da produtora (Fase 2) */}
           <Acoes
             estado={estado}
+            conviteFechado={!!lugar.conviteFechado}
             largo={largo}
             aprovar={() => fazer(() => aprovar(prod.id, lugar.id), `Folha de ${nome} aprovada. Fica fechada.`)}
             devolver={() => { setNota(""); setDevolvendo(true); }}
@@ -365,6 +370,7 @@ function Numero({ rotulo, valor, forte }: { rotulo: string; valor: string; forte
 /** Os botões da produtora, conforme o estado. Todos da Fase 2. */
 function Acoes({
   estado,
+  conviteFechado,
   largo,
   aprovar,
   devolver,
@@ -372,6 +378,8 @@ function Acoes({
   reabrir,
 }: {
   estado: string;
+  /** Convite cancelado: ninguém pode corrigir, por isso não se devolve */
+  conviteFechado: boolean;
   largo: boolean;
   aprovar: () => void;
   devolver: () => void;
@@ -383,11 +391,15 @@ function Acoes({
   let botoes: React.ReactNode = null;
   switch (estado) {
     case "enviada":
-      explica = "Se está tudo certo, aprove. Se falta alguma coisa, devolva com uma nota a dizer o quê.";
+      explica = conviteFechado
+        ? "O convite foi cancelado, por isso esta folha já não pode ser corrigida. Se está certa, aprove."
+        : "Se está tudo certo, aprove. Se falta alguma coisa, devolva com uma nota a dizer o quê.";
       botoes = (
         <>
           <Botao titulo="Aprovar" icone="checkmark" cor={COR.verde} fase2 onPress={aprovar} />
-          <Botao titulo="Devolver com nota" icone="return-down-back" tipo="contorno" cor={COR.ambar} fase2 onPress={devolver} />
+          {!conviteFechado && (
+            <Botao titulo="Devolver com nota" icone="return-down-back" tipo="contorno" cor={COR.ambar} fase2 onPress={devolver} />
+          )}
         </>
       );
       break;
@@ -405,7 +417,9 @@ function Acoes({
       botoes = <Botao titulo="Reabrir" icone="lock-open-outline" tipo="contorno" fase2 onPress={reabrir} />;
       break;
     case "devolvida":
-      explica = "Está com o técnico para corrigir. Quando ele enviar outra vez, aparece aqui como versão nova.";
+      explica = conviteFechado
+        ? "O convite foi cancelado e ninguém a pode corrigir. Retire a devolução para a folha voltar a contar."
+        : "Está com o técnico para corrigir. Quando ele enviar outra vez, aparece aqui como versão nova.";
       botoes = <Botao titulo="Retirar a devolução" icone="arrow-undo-outline" tipo="contorno" fase2 onPress={reabrir} />;
       break;
     default:

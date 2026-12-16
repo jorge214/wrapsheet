@@ -172,7 +172,11 @@ export function JanelaConvite({ p, acao, onFechar }: { p: Producao; acao: AcaoCo
           <Ionicons name="information-circle-outline" size={18} color={COR.ambar} style={{ marginTop: 1 }} />
           <Text style={{ flex: 1, color: COR.ambar, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>
             {temFolha
-              ? `A folha que ${quem} já enviou fica na produção, com o valor dela. O convite novo fica num lugar novo, logo a seguir.`
+              ? `${
+                  lugar.estado === "devolvida"
+                    ? `A folha de ${quem} está por corrigir e fica fora dos totais. Sem o convite já não a pode corrigir: para a contar como está, abra a folha e retire a devolução.`
+                    : `A folha que ${quem} já enviou fica na produção, com o valor dela.`
+                } O convite novo fica num lugar novo, logo a seguir.`
               : `${quem} já tinha aceitado: deixa de poder enviar a folha para esta produção.`}
           </Text>
         </View>

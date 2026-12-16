@@ -83,7 +83,7 @@ export default function MaqueteProducao() {
   }
 
   const r = resumoProducao(p);
-  const tudoPago = r.lugares > 0 && r.porEstado.paga === r.lugares;
+
   const href = `/maquete/frente?id=${encodeURIComponent(p.id)}`;
 
   async function copiarLink(l: Lugar) {
@@ -131,7 +131,7 @@ export default function MaqueteProducao() {
       )}
 
       {/* ── Resumo ── */}
-      <CustoEquipa totais={r.totais} pago={tudoPago} />
+      <CustoEquipa totais={r.totais} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 }}>
         <Indicador rotulo="Lugares" valor={String(r.lugares)} style={wide ? null : { flexBasis: 140 }} />
         <Indicador rotulo="Folhas enviadas" valor={String(r.enviadas)} style={wide ? null : { flexBasis: 140 }} />

@@ -177,7 +177,6 @@ function CartaoProducao({ p }: { p: Producao }) {
       <CustoEquipa
         compacto
         totais={r.totais}
-        pago={tudoPago}
         style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 10, marginTop: "auto" as any }}
       />
     </Cartao>

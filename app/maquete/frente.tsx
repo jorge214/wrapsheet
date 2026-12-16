@@ -596,7 +596,7 @@ function ResumoPorDepartamento({ blocos, totais, COLORS, largo }: { blocos: Fren
     ["Departamento", 1.4, "left"],
     ["Enviadas", 1, "right"],
     ["Custo (sem IVA)", 1.3, "right"],
-    ...(largo ? ([["A transferir", 1.3, "right"]] as [string, number, "right"][]) : []),
+    ...(largo ? ([[totais.tudoPago ? "Transferido" : "A transferir", 1.3, "right"]] as [string, number, "right"][]) : []),
   ];
   const linha = (nome: string, t: TotaisFrente, forte = false) => (
     <View

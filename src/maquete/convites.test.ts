@@ -72,6 +72,13 @@ describe("custo da equipa (sem IVA)", () => {
     expect(PERFIS_DEMO.every((p) => p.irs === 23)).toBe(true);
   });
 
+  it("produção toda paga: a folha da frente diz que já foi transferido; a Doce Lua não", () => {
+    const [a, b, c] = criarDadosIniciais();
+    expect([a, b, c].map((p) => frenteDaProducao(p).totais.tudoPago)).toEqual([false, true, false]);
+    expect(frenteHtml(b)).toContain("Transferido aos técnicos");
+    expect(frenteHtml(b)).not.toContain("A transferir");
+  });
+
   it("o PDF diz o custo sem IVA e o que está por corrigir", () => {
     const html = frenteHtml(doceLua());
     for (const s of ["Custo da equipa (sem IVA)", "A transferir aos técnicos", "IRS a reter", "Por corrigir"]) expect(html).toContain(s);

@@ -82,6 +82,8 @@ export type TotaisFrente = {
   comFolha: number;
   /** Quantas folhas entram nos totais (as enviadas menos as devolvidas) */
   contadas: number;
+  /** Todas as folhas que contam já foram pagas (o dinheiro já foi transferido) */
+  tudoPago: boolean;
   /** Folhas devolvidas, FORA de todos os totais acima */
   porCorrigir: { folhas: number; bruto: number; valorFinal: number };
   /** Quantas linhas há (lugares) */
@@ -149,6 +151,7 @@ export function totaisDe(linhas: { estado: EstadoLugar; valores: LinhaValores | 
   const t = {
     comFolha: contam.length + fora.length,
     contadas: contam.length,
+    tudoPago: contam.length > 0 && linhas.every((l) => !l.valores || foraDoTotal(l.estado) || l.estado === "paga"),
     lugares: linhas.length,
     porCorrigir: {
       folhas: fora.length,

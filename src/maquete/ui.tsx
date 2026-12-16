@@ -241,15 +241,12 @@ export function Indicador({ rotulo, valor, cor, style }: { rotulo: string; valor
 export function CustoEquipa({
   totais: t,
   detalhe,
-  pago = false,
   compacto = false,
   style,
 }: {
-  totais: Pick<TotaisFrente, "bruto" | "irs" | "iva" | "valorFinal" | "contadas" | "porCorrigir">;
+  totais: Pick<TotaisFrente, "bruto" | "irs" | "iva" | "valorFinal" | "contadas" | "tudoPago" | "porCorrigir">;
   /** Texto curto ao lado do rótulo (ex.: o departamento) */
   detalhe?: string;
-  /** Tudo pago: o dinheiro já foi transferido */
-  pago?: boolean;
   /** Dentro de um cartão (lista de produções): sem caixa própria */
   compacto?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -257,8 +254,8 @@ export function CustoEquipa({
   const { COLORS } = useTheme();
   const val = (n: number) => (t.contadas ? dinheiro(n) : "—");
   const segundos: [string, string][] = [
-    [pago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal)],
-    [pago ? "IRS retido" : "IRS a reter", val(t.irs)],
+    [t.tudoPago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal)],
+    [t.tudoPago ? "IRS retido" : "IRS a reter", val(t.irs)],
     ["IVA", val(t.iva)],
   ];
   const rotulo = (

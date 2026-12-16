@@ -167,8 +167,8 @@ function blocoCusto(rotulo: string, t: TotaisFrente): string {
   const pc = t.porCorrigir;
   return `<div class="custo">
     ${campo(`Custo da equipa (sem IVA) · ${rotulo}`, val(t.bruto))}
-    ${campo("A transferir aos técnicos", val(t.valorFinal))}
-    ${campo("IRS a reter", val(t.irs))}
+    ${campo(t.tudoPago ? "Transferido aos técnicos" : "A transferir aos técnicos", val(t.valorFinal))}
+    ${campo(t.tudoPago ? "IRS retido" : "IRS a reter", val(t.irs))}
     ${campo("IVA", val(t.iva))}
     ${pc.folhas ? campo(`Por corrigir (fora dos totais) · ${pc.folhas} ${pc.folhas === 1 ? "folha" : "folhas"}`, `${din(pc.bruto)} sem IVA`, "corrigir") : ""}
   </div>`;
@@ -186,7 +186,7 @@ function resumoGeral(blocos: FrenteDepartamento[], t: TotaisFrente): string {
   const linha = (nome: string, x: TotaisFrente, classe = "") =>
     `<tr${classe ? ` class="${classe}"` : ""}><td>${e(nome)}</td><td class="n">${x.comFolha} de ${x.lugares}</td><td class="n">${din(x.bruto)}</td><td class="n">${din(x.valorFinal)}</td><td class="n">${din(x.irs)}</td><td class="n">${din(x.iva)}</td><td class="n">${x.porCorrigir.folhas ? din(x.porCorrigir.bruto) : TRACO}</td></tr>`;
   return `<table class="resumo">
-    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Custo (sem IVA)</th><th>A transferir</th><th>IRS a reter</th><th>IVA</th><th>Por corrigir (fora)</th></tr></thead>
+    <thead><tr><th>Total da produção</th><th>Folhas enviadas</th><th>Custo (sem IVA)</th><th>${t.tudoPago ? "Transferido" : "A transferir"}</th><th>${t.tudoPago ? "IRS retido" : "IRS a reter"}</th><th>IVA</th><th>Por corrigir (fora)</th></tr></thead>
     <tbody>${blocos.map((b) => linha(b.departamento, b.totais)).join("")}
       ${linha("Total geral", t, "total")}
     </tbody></table>`;
