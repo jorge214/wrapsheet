@@ -192,3 +192,15 @@ edições à mão há o `pre-commit` do git, instalado sozinho a cada `npm insta
   conta OCORRÊNCIAS (um segundo erro igual ao mesmo ficheiro bloqueia) e
   reescreve o ficheiro sozinho quando um erro antigo desaparece. Arranja-os
   quando passares por perto; não os aumentes.
+- **Um export web para testes pode falar com a base de PRODUÇÃO.**
+  `src/lib/supabase.ts` cai no URL de produção quando falta a variável, e a
+  cache do Metro guarda o URL inlinado. Para testar contra a DEV:
+  `npx expo export -p web --clear` e confirmar que só o ref da DEV aparece em
+  `dist/_expo/static/js/web/*.js`.
+- **`round2` (engine.ts) arredonda o meio cêntimo para cima**, como as
+  Finanças (`toPrecision(15)` antes do `Math.round`): sem isso, 512,30 × 25 %
+  dava 128,07 em vez de 128,08. Os testes estão em `src/calc/arredondar.test.ts`.
+- **WrapSheet Produção** (`src/producao/`, migrações 0009–0012): as regras
+  fiscais das despesas vivem só em `src/producao/fiscal.ts` (`REGRAS_FISCAIS`),
+  e os estados da folha (aprovar/devolver/paga) em `src/producao/estados.ts` e
+  no SQL `producao_decidir`. Mudar um sem o outro desalinha app e base.
