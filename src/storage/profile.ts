@@ -1,5 +1,6 @@
 // src/storage/profile.ts
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { FichaPerfil } from "../producao/ficha";
 
 // Caixa de condições de trabalho (título + texto + imagem opcional em data URI)
 export type CondBox = {
@@ -112,6 +113,9 @@ export type Profile = {
   /** Linha "Feito com WrapSheet · wrapsheet-app.com" no PDF. Ausente = ligada;
    *  só false a desliga (17/11/2026). Vive no blob, migração aditiva. */
   pdfMarca?: boolean;
+  /** Ficha de faturação para as produções: o que o NIF e o IBAN acima não dizem
+   *  (nome fiscal, morada, regime). Só sai daqui dentro de uma folha enviada. */
+  faturacao?: FichaPerfil;
   /** Carimbo da última edição — o sync usa-o para decidir quem ganha */
   updatedAt?: string;
 };

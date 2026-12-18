@@ -21,6 +21,7 @@ import {
   patchPerfilDono,
   perfilInicial,
   precisaPrimeiraEntrada,
+  umaLinha,
   type DadosFolha,
   type DadosPrimeiraEntrada,
 } from "./passosRegras";
@@ -177,6 +178,22 @@ export async function concluirPrimeiraEntrada(uid: string, d: DadosPrimeiraEntra
   await marcarLocal(uid, feita);
   marcarConta(uid, feita).catch(() => {});
   return id;
+}
+
+/**
+ * Quem cria conta por causa do convite de uma produção (src/producao) diz logo
+ * ali o nome, a função e, se quiser, o salário por dia: cria-se o primeiro
+ * perfil e as três perguntas já não aparecem. `null` = a conta já tem um perfil
+ * na nuvem que ainda não chegou aqui, ou não se sabe (sem rede).
+ */
+export async function criarPerfilDoConvite(uid: string, d: { nome: string; funcao: string; salarioDia?: number }): Promise<Profile | null> {
+  const base = perfilInicial(String(Date.now()), { formato: "publicidade", funcao: d.funcao, valor: d.salarioDia });
+  const perfil = await criarPrimeiroPerfil(uid, { ...base, nome: umaLinha(d.nome) });
+  if (!perfil) return null;
+  const feita = { [MARCA_PRIMEIRA_ENTRADA]: "feita" as const, exemplo_v1: true };
+  await marcarLocal(uid, feita);
+  marcarConta(uid, feita).catch(() => {});
+  return perfil;
 }
 
 /**

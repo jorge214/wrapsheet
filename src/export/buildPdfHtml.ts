@@ -905,6 +905,9 @@ function headerRow(label: string, value: string) {
 export type PdfExtra = {
   /** Sem a linha "Feito com WrapSheet" (o perfil tem pdfMarca === false) */
   semMarca?: boolean;
+  /** A data de "Emitido a" (ISO). Ausente = hoje. Uma folha enviada a uma
+   *  produção mostra o dia em que foi enviada, não o dia em que se abre. */
+  emitidoEm?: string;
   fiscal?: { IRS_percent?: number; IVA_percent?: number; SS_percent?: number };
   /** Presente = folha de cinema (semanal) */
   cinema?: CinemaSheetExtra;
@@ -1007,9 +1010,9 @@ export function buildPdfHtml(
   const multHEB = Number(tabela.multHEB ?? 2.0);
   const multHR  = Number(tabela.multHR  ?? 3.0);
 
-  const vHEA = tabela.rateHEA ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHEA : 0);
-  const vHEB = tabela.rateHEB ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHEB : 0);
-  const vHR  = tabela.rateHR  ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHR  : 0);
+  const vHEA = tabela.rateHEA ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHEA : 0);
+  const vHEB = tabela.rateHEB ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHEB : 0);
+  const vHR  = tabela.rateHR  ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHR  : 0);
 
   const aj = tabela.ajudas ?? {};
   const valRef  = Number(aj.refeicao  ?? 0);
@@ -1024,7 +1027,8 @@ export function buildPdfHtml(
     0
   );
 
-  const today = new Date();
+  const emitidoData = extra?.emitidoEm ? new Date(extra.emitidoEm) : null;
+  const today = emitidoData && !isNaN(emitidoData.getTime()) ? emitidoData : new Date();
   const emitidoA = `${String(today.getDate()).padStart(2, "0")}-${String(today.getMonth() + 1).padStart(2, "0")}-${today.getFullYear()}`;
 
   const mesNome     = getMonthName(projeto.mes, locale);
@@ -2361,9 +2365,9 @@ export function buildEditableSheetHtml(
   const multHEA = Number(tabela.multHEA ?? 1.5);
   const multHEB = Number(tabela.multHEB ?? 2.0);
   const multHR = Number(tabela.multHR ?? 3.0);
-  const vHEA = tabela.rateHEA ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHEA : 0);
-  const vHEB = tabela.rateHEB ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHEB : 0);
-  const vHR = tabela.rateHR ?? (salarioDia ? (salarioDia / (tabela.H_dia || 8)) * multHR : 0);
+  const vHEA = tabela.rateHEA ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHEA : 0);
+  const vHEB = tabela.rateHEB ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHEB : 0);
+  const vHR = tabela.rateHR ?? (salarioDia ? (salarioDia / (tabela.horasBase || tabela.H_dia || 8)) * multHR : 0);
 
   const aj = tabela.ajudas ?? {};
   const valRef = Number(aj.refeicao ?? 0);

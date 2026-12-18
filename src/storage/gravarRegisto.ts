@@ -36,6 +36,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18n from "../i18n/i18n";
 import { isCinema } from "../calc/project";
 import { desnotarDiaEditado, notarDiaEditado } from "../lib/lembrete";
+import { folhasFechadas } from "../producao/ligacoes";
 import { emExclusivo, pullProjectFromCloud, syncProjectToCloud } from "../sync/syncService";
 import { getSettings } from "./appSettings";
 import { marcarPasso } from "./primeirosPassos";
@@ -117,6 +118,8 @@ export type MotivoAlterado =
   | "arquivada"
   /** A folha foi marcada como paga entretanto: está fechada */
   | "paga"
+  /** A produtora aprovou-a (WrapSheet Produção): fechada, só ela a reabre */
+  | "aprovada"
   /** A linha mudou, desapareceu ou apareceu outra com a mesma data */
   | "linha_mudou"
   | "linha_ambigua"
@@ -221,6 +224,9 @@ async function escreverFolha<X>(
       // sido marcada como paga noutro aparelho depois de ele a ter lido
       if (p.pago) {
         return { ok: false as const, resultado: { estado: "alterado" as const, motivo: "paga" as const, projeto: p } };
+      }
+      if ((await folhasFechadas()).has(projetoId)) {
+        return { ok: false as const, resultado: { estado: "alterado" as const, motivo: "aprovada" as const, projeto: p } };
       }
       const m = mexe(p);
       if (!m.ok) return m;
@@ -393,19 +399,19 @@ export type FolhasDeHoje = {
 
 /**
  * As folhas do perfil ativo onde se pode registar (sem a de exemplo, sem as
- * arquivadas, sem as pagas) e o alvo por omissão. Só leitura — o ecrã /hoje e o cartão da
+ * arquivadas, sem as pagas nem as que a produtora aprovou) e o alvo por omissão. Só leitura — o ecrã /hoje e o cartão da
  * página inicial (que se esconde quando `candidatas` vem vazio) usam os dois isto.
  */
 export async function carregarHoje(o: { agora?: Date; params?: { dia?: string | null; projeto?: string | null } } = {}): Promise<FolhasDeHoje> {
   const agora = o.agora ?? new Date();
   const perfilId = await getActiveProfileId().catch(() => "");
-  const [ativas, arquivadas, escolha] = await Promise.all([listProjects(), listArchivedProjects(), lerEscolha(perfilId)]);
+  const [ativas, arquivadas, escolha, fechadas] = await Promise.all([listProjects(), listArchivedProjects(), lerEscolha(perfilId), folhasFechadas()]);
   const minhas = perfilId ? ativas.filter((i) => belongsToProfile(i, perfilId)) : ativas;
   const folhas: ProjectState[] = [];
   for (const item of minhas) {
     const p = await getProject(item.id);
     if (p) folhas.push(p);
   }
-  const candidatas = folhasCandidatas(folhas, { perfilId, arquivadas: arquivadas.map((i) => i.id), escolha });
+  const candidatas = folhasCandidatas(folhas, { perfilId, arquivadas: [...arquivadas.map((i) => i.id), ...fechadas], escolha });
   return { perfilId, candidatas, escolha, alvo: alvoPorOmissao({ candidatas, agora, params: o.params }) };
 }

@@ -20,7 +20,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { avisar } from "../../src/ui/avisar";
-import { clearNavGuard, setNavGuard } from "../../src/ui/navGuard";
+import { faltasNaFicha, fichaDoPerfil } from "../../src/producao/ficha";
+import { clearNavGuard, runNavGuard, setNavGuard } from "../../src/ui/navGuard";
 
 import {
   CondBox,
@@ -465,6 +466,22 @@ export default function ProfileEditScreen() {
     return !!cur && (heVelhoRef.current != null || JSON.stringify(cur) !== JSON.stringify(originalRef.current));
   };
 
+  // De volta da ficha de faturação (/faturacao), que grava neste mesmo perfil:
+  // o que lá se mudou entra aqui. Sem isto, o Guardar seguinte punha o antigo
+  // por cima. Um campo que se mexeu neste ecrã fica com o que aqui está.
+  async function relerFaturacao() {
+    const antes = originalRef.current;
+    if (!antes) return; // ainda a abrir
+    const gravado = await getProfileById(antes.id);
+    if (!gravado) return;
+    const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const mudou = (["nif", "iban", "faturacao"] as const).filter((c) => !igual(gravado[c], antes[c]));
+    if (!mudou.length) return;
+    const com = (x: Profile, campos: typeof mudou): Profile => ({ ...x, ...Object.fromEntries(campos.map((c) => [c, gravado[c]])) });
+    setP((x) => x && com(x, mudou.filter((c) => igual(x[c], antes[c]))));
+    setOriginal((x) => x && com(x, mudou));
+  }
+
   function handleCancel() {
     if (!isDirtyNow()) {
       router.back();
@@ -490,6 +507,7 @@ export default function ProfileEditScreen() {
 
   useFocusEffect(
     React.useCallback(() => {
+      relerFaturacao().catch(() => {});
       // Regista o guard: a barra lateral pergunta-nos antes de navegar
       setNavGuard((navigate) => {
         if (!isDirtyNow()) return false; // nada por gravar → segue
@@ -742,6 +760,24 @@ export default function ProfileEditScreen() {
           <ProfileField label={t("iban", { defaultValue: "IBAN" })} value={p.iban} editing={editing} onChangeText={(v) => setP({ ...p, iban: v })} placeholder={t("iban_placeholder")} autoCapitalize="characters" COLORS={COLORS} styles={s} />
           <ProfileField label={t("swift", { defaultValue: "SWIFT / BIC" })} value={p.swift} editing={editing} onChangeText={(v) => setP({ ...p, swift: v })} placeholder={t("swift_placeholder")} autoCapitalize="characters" COLORS={COLORS} styles={s} />
         </View>
+
+        {/* Ficha de faturação (WrapSheet Produção): o que uma produtora precisa
+            para pagar. Só para quem trabalha em Portugal, ou já a preencheu. */}
+        {(preset.code === "pt" || p.faturacao) && (
+          <Pressable
+            onPress={() => runNavGuard(() => router.push(`/faturacao?perfil=${encodeURIComponent(p.id)}` as any))}
+            accessibilityRole="link"
+            style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}
+          >
+            <View style={s.fieldWrapper}>
+              <Text style={s.fieldLabel}>{t("producao.perfil.ficha")}</Text>
+              <Text style={s.fieldHint}>{t("producao.perfil.ficha_dica")}</Text>
+              <Text style={[s.fieldValue, { marginTop: 4 }]}>
+                {faltasNaFicha(fichaDoPerfil(p)).length ? t("producao.perfil.ficha_falta") : t("producao.perfil.ficha_ok")}{"  ›"}
+              </Text>
+            </View>
+          </Pressable>
+        )}
 
         {/* Marca no PDF: a linha "Feito com WrapSheet" ao lado dos totais.
             Ligada de origem (pdfMarca ausente); grátis para desligar — quem

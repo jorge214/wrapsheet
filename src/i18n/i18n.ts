@@ -10,6 +10,8 @@ import fr from "./fr.json";
 import it from "./it.json";
 import nl from "./nl.json";
 import pl from "./pl.json";
+import producaoEn from "./producao.en.json";
+import producaoPt from "./producao.pt.json";
 import ptBR from "./pt-BR.json";
 import pt from "./pt.json";
 
@@ -18,9 +20,11 @@ export const LANG_KEY = "app:language";
 export const SUPPORTED_LANGS = ["pt", "en", "es", "pt-BR", "fr", "de", "it", "nl", "pl"] as const;
 export type LangCode = (typeof SUPPORTED_LANGS)[number];
 
+// Os textos da WrapSheet Produção (lado do técnico) vão em ficheiros à parte, só
+// em português e inglês: as outras línguas caem no inglês, o pt-BR no português.
 const resources = {
-  pt:    { translation: pt },
-  en:    { translation: en },
+  pt:    { translation: { ...pt, producao: producaoPt } },
+  en:    { translation: { ...en, producao: producaoEn } },
   es:    { translation: es },
   "pt-BR": { translation: ptBR },
   fr:    { translation: fr },

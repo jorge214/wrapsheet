@@ -18,7 +18,10 @@ export function minutesToHM(mins: number): string {
   return `${sign}${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+/** Ao cêntimo, com o meio cêntimo para cima, como as Finanças. Sem o
+ *  toPrecision, 512,30 × 25 % (= 128,075) dava 128,07: em vírgula flutuante o
+ *  produto fica em 128,07499… e o Math.round arredondava para baixo. */
+export const round2 = (n: number) => Math.round(Number((n * 100).toPrecision(15))) / 100;
 
 // For display only — rounds to 2 decimal places
 export const minutesToHoursDec = (mins: number) => round2(mins / 60);

@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../src/auth/AuthContext";
+import { useDepoisDeEntrar } from "../../src/auth/useDepoisDeEntrar";
 import { applyLangFromUrl } from "../../src/i18n/i18n";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { LanguagePicker } from "../../src/ui/LanguagePicker";
@@ -22,7 +23,7 @@ import { WrapSheetLogo } from "../../src/ui/WrapSheetLogo";
 export default function LoginScreen() {
   const { COLORS, mode } = useTheme();
   const { t } = useTranslation();
-  const { signIn, session } = useAuth();
+  const { signIn } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,9 +41,7 @@ export default function LoginScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    if (session) router.replace("/");
-  }, [session]);
+  useDepoisDeEntrar();
 
   async function handleLogin() {
     if (!email.trim() || !password) return;

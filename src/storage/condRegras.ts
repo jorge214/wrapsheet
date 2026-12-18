@@ -27,6 +27,7 @@ export type RegrasDasCondicoes = {
 type TabelaDaFolha = {
   salarioDia?: number;
   H_dia?: number;
+  horasBase?: number;
   limiar_A?: number;
   limiar_B?: number;
   limiar_HR?: number;
@@ -43,7 +44,7 @@ type TabelaDaFolha = {
  *  = × 1,5) e não o da região; se não der um número redondo, não se afirma. */
 export function regrasDaTabela(t: TabelaDaFolha): RegrasDasCondicoes {
   const H_dia = Number(t.H_dia) > 0 ? Number(t.H_dia) : 11;
-  const hora = Number(t.salarioDia) > 0 ? Number(t.salarioDia) / H_dia : 0;
+  const hora = Number(t.salarioDia) > 0 ? Number(t.salarioDia) / (Number(t.horasBase) > 0 ? Number(t.horasBase) : H_dia) : 0;
   const mult = (taxa: number | undefined, daTabela: number | undefined): number | undefined => {
     if (taxa == null) return daTabela;
     if (!(taxa > 0) || !hora) return undefined;
@@ -85,19 +86,24 @@ function frase(modelo: string, lingua: string, horasDoModelo: number, horas: num
 }
 
 /** As caixas com as frases do modelo a dizer as regras DESTA folha. Sem nada
- *  para trocar, devolve as mesmas caixas. */
-export function condComRegras<T extends CondBox[] | undefined>(boxes: T, r: RegrasDasCondicoes): T {
+ *  para trocar, devolve as mesmas caixas. `antes` = as regras que a folha tinha
+ *  até agora (o acordo de uma produção mudou): a frase que as dizia também se
+ *  reconhece. */
+export function condComRegras<T extends CondBox[] | undefined>(boxes: T, r: RegrasDasCondicoes, antes?: RegrasDasCondicoes): T {
   if (!Array.isArray(boxes) || !boxes.length) return boxes;
   const trocas: [string, string][] = [];
   for (const l of LINGUAS) {
     const [a, b, hr] = condBoxesFor(l).map((c) => c.texto);
-    const par = (modelo: string, horasDoModelo: number, horas: number, mult?: number) => {
-      for (const de of [modelo, modelo.replace(MULT, "x1")]) trocas.push([de, frase(de, l, horasDoModelo, horas, mult)]);
+    const par = (modelo: string, horasDoModelo: number, horas: (x: RegrasDasCondicoes) => number, mult: "multHEA" | "multHEB" | "multHR") => {
+      for (const de of [modelo, modelo.replace(MULT, "x1")]) {
+        trocas.push([de, frase(de, l, horasDoModelo, horas(r), r[mult])]);
+        if (antes) trocas.push([frase(de, l, horasDoModelo, horas(antes), antes[mult]), frase(de, l, horasDoModelo, horas(r), r[mult] ?? antes[mult])]);
+      }
     };
     // O motor nunca começa a HE-A antes do horário base
-    par(a, 12, Math.max(r.H_dia, r.limiar_A) + 1, r.multHEA);
-    par(b, 19, r.limiar_B + 1, r.multHEB);
-    par(hr, 10, r.limiar_HR, r.multHR);
+    par(a, 12, (x) => Math.max(x.H_dia, x.limiar_A) + 1, "multHEA");
+    par(b, 19, (x) => x.limiar_B + 1, "multHEB");
+    par(hr, 10, (x) => x.limiar_HR, "multHR");
   }
   let mudou = false;
   const out = boxes.map((c) => {

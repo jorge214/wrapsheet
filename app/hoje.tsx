@@ -616,7 +616,7 @@ export default function HojeScreen() {
         setAviso({
           tom: "erro",
           texto:
-            r.motivo === "sem_folha" || r.motivo === "arquivada" || r.motivo === "paga"
+            r.motivo === "sem_folha" || r.motivo === "arquivada" || r.motivo === "paga" || r.motivo === "aprovada"
               ? tx("hoje_folha_saiu", "Esta folha já não está disponível. Não foi escrito nada.")
               : tx("hoje_alterado", "A folha mudou entretanto. Não foi escrito nada: confirma as horas e tenta de novo."),
         });

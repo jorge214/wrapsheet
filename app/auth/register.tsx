@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../src/auth/AuthContext";
+import { useDepoisDeEntrar } from "../../src/auth/useDepoisDeEntrar";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { LanguagePicker } from "../../src/ui/LanguagePicker";
 import { WrapSheetLogo } from "../../src/ui/WrapSheetLogo";
@@ -22,7 +23,7 @@ import { WrapSheetLogo } from "../../src/ui/WrapSheetLogo";
 export default function RegisterScreen() {
   const { COLORS, mode } = useTheme();
   const { t } = useTranslation();
-  const { signUp, session } = useAuth();
+  const { signUp } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,9 +32,7 @@ export default function RegisterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [confirmSent, setConfirmSent] = useState(false);
 
-  useEffect(() => {
-    if (session) router.replace("/");
-  }, [session]);
+  useDepoisDeEntrar();
 
   async function handleRegister() {
     if (!email.trim() || !password) return;
@@ -48,7 +47,7 @@ export default function RegisterScreen() {
       setConfirmSent(true);
       setLoading(false);
     }
-    // com sessão, o useEffect acima redireciona
+    // com sessão, o useDepoisDeEntrar leva daqui
   }
 
   function openLegal(path: string) {

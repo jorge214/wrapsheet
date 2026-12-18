@@ -389,6 +389,20 @@ export default function SettingsScreen() {
           </Section>
         )}
 
+        {/* A área da produtora (src/producao): só no site e em português. Num
+            ecrã largo está na barra lateral; no telemóvel é por aqui. */}
+        {Platform.OS === "web" && !isWide && i18n.language?.startsWith("pt") && (
+          <Section title="WrapSheet Produção" COLORS={COLORS}>
+            <Pressable onPress={() => router.push("/producoes" as any)} style={[ss.row, { borderColor: COLORS.border }]}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={[ss.rowLabel, { color: COLORS.text }]}>Para produtoras</Text>
+                <Text style={[ss.rowSub, { color: COLORS.sub }]}>Junta as folhas da equipa numa só folha da frente.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
+            </Pressable>
+          </Section>
+        )}
+
         {/* Ajuda e Legal */}
         <Section title={t("settings_section_help", { defaultValue: "Ajuda e Informações" })} COLORS={COLORS}>
           <Pressable

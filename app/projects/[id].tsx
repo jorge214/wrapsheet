@@ -62,7 +62,7 @@ import { avisoDaEdicaoDeHoras } from "../../src/lib/lembreteDatas";
 import { atualizarFolha } from "../../src/storage/gravarRegisto";
 import { avisar } from "../../src/ui/avisar";
 import { esperaPorMaisTeclas } from "../../src/ui/envioDaFolha";
-import { avisoTurnoAbertoNoPdf } from "../../src/ui/hojeTexto";
+import { parseTimeToMinutes, problemasDosDias } from "../../src/export/validarDias";
 import { sugerirLembrete } from "../../src/ui/lembreteAlertas";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
 import {
@@ -88,6 +88,11 @@ import EditableSheet, { SHEET_W } from "../../src/ui/EditableSheet";
 import { MonthYearModal } from "../../src/ui/MonthYearModal";
 import { parseDataPT } from "../../src/export/dataPT";
 import { edicaoServeALinha } from "../../src/export/edicaoDaLinha";
+import { folhaFechada } from "../../src/producao/estados";
+import { folhaRecomecada } from "../../src/producao/folhaDoLugar";
+import { CAMPOS_DA_PRODUCAO, folhaComDadosDaProducao, folhaSoParaVer } from "../../src/producao/folhaNoEditor";
+import { canceladaDaFolha, ligacaoDaFolha, useLigacoes } from "../../src/producao/ligacoes";
+import { FaixaProducao } from "../../src/producao/tecnico/FaixaProducao";
 
 /* ---------- Paleta (manual, neutra) ---------- */
 const COLORS = {
@@ -104,18 +109,6 @@ const COLORS = {
 const PAGE_X = 16;
 
 /* ---------- Helpers ---------- */
-function parseTimeToMinutes(str: string): number | null {
-  if (!str) return null;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(str.trim());
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  if (m < 0 || m > 59) return null;
-  if (h < 0 || h > 23) return null;
-  return h * 60 + m;
-}
-
 function isValidTimeStr(v: string): boolean {
   return parseTimeToMinutes(v) !== null;
 }
@@ -217,7 +210,7 @@ export default function ProjectEditor() {
   const [renameVal, setRenameVal] = useState("");
   function openRenameTitle() {
     const p = projectRef.current;
-    if (!p) return;
+    if (!p || travada()) return;
     setRenameVal(p.projeto.titulo || p.projeto.filme || "");
     setEditingTitle(true);
   }
@@ -236,12 +229,33 @@ export default function ProjectEditor() {
   // Toast de confirmação (ex.: "✓ Perfil aplicado")
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<any>(null);
-  function showToast(msg: string) {
+  function showToast(msg: string, ms = 2600) {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   }
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // WrapSheet Produção (src/producao): esta folha pode ser de um lugar numa
+  // produção. Aprovada pela produtora, fica só para ver; ligada e ainda aberta,
+  // os dados da produção não se escrevem à mão. A ref serve quem decide fora do
+  // render (persist, as mensagens da folha).
+  const { minhas, atualizar: atualizarLigacoes } = useLigacoes();
+  const ligacao = ligacaoDaFolha(minhas, id);
+  const cancelada = ligacao ? undefined : canceladaDaFolha(minhas, id);
+  const fechada = !!ligacao && folhaFechada(ligacao.estado);
+  const ligadaRef = useRef<"nao" | "aberta" | "fechada">("nao");
+  ligadaRef.current = fechada ? "fechada" : ligacao ? "aberta" : "nao";
+  const [faixaH, setFaixaH] = useState(0);
+  const conformeLigada = (html: string) =>
+    ligadaRef.current === "fechada" ? folhaSoParaVer(html) : ligadaRef.current === "aberta" ? folhaComDadosDaProducao(html) : html;
+  /** A folha está fechada? Se está, diz porquê. */
+  function travada(): boolean {
+    if (ligadaRef.current !== "fechada") return false;
+    showToast(t("producao.faixa.travada"), 6000);
+    return true;
+  }
+
   // Dica "roda o telemóvel": pode ser fechada no ✕ e fica fechada para sempre.
   const [rotateHintOff, setRotateHintOff] = useState(false);
   useEffect(() => {
@@ -378,6 +392,7 @@ export default function ProjectEditor() {
     // escrita e voltou-se do registo rápido), as linhas dele têm de ser as da
     // folha relida: os índices das edições são os da lista.
     loadProject().then(() => { if (editHtmlRef.current) refrescarEditorRef.current(); }).catch(() => {});
+    void atualizarLigacoes();
     return () => {
       focadoRef.current = false;
       flushUpload();
@@ -421,6 +436,15 @@ export default function ProjectEditor() {
     }, 600);
     return () => { if (inlineRebuildTimer.current) clearTimeout(inlineRebuildTimer.current); };
   }, [inlineSheet, project]);
+
+  // A produtora aprovou (ou reabriu) com a folha à vista: passa a ser só para
+  // ver (ou volta a deixar escrever)
+  useEffect(() => {
+    const p = projectRef.current;
+    if (!p) return;
+    if (inlineSheet) setInlineHtml(buildEditSheet(p));
+    if (editHtmlRef.current) setEditHtmlContent(buildEditSheet(p));
+  }, [fechada, !!ligacao]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Web: o "voltar" do telemóvel/browser fecha o editor em vez de sair da
   // página (senão o gesto de recuar levava-te para a lista de projetos).
@@ -521,6 +545,15 @@ export default function ProjectEditor() {
   }
   useEffect(() => () => flushUpload(), []);
 
+  // Antes de ir enviar a folha à produção: a célula que ainda está aberta
+  // grava-se primeiro (a hora e a data só seguem ao sair dela)
+  async function acabarDeGravar() {
+    const pausa = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    inlineSheetRef.current?.contentWindow?.postMessage({ type: "ws:flush" }, "*");
+    await pausa(150);
+    for (let i = 0; i < 40 && gravacoesRef.current > 0; i++) await pausa(50);
+  }
+
   // Primeiros passos: o 1.º dia registado numa folha SUA (não na de exemplo).
   // Só a primeira vez faz alguma coisa (ver storage/primeirosPassos.ts).
   const marcarDia = (p: ProjectState) => {
@@ -559,7 +592,8 @@ export default function ProjectEditor() {
     let dados: DadosFolha | null = null;
     try {
       // A folha de exemplo nunca leva os dados de ninguém
-      if (p && user && !eExemplo(p)) {
+      // (nem uma folha já aprovada: está fechada, não se lhe põe mais nada)
+      if (p && user && !eExemplo(p) && ligadaRef.current !== "fechada") {
         const donoId = (p as { profileId?: string }).profileId;
         const perfilDono = (donoId ? await getProfileById(donoId) : null) ?? (await getActiveProfile().catch(() => null));
         // Os dados escritos numa exportação SEM REDE ainda não chegaram ao
@@ -592,6 +626,12 @@ export default function ProjectEditor() {
   }
 
   async function persist(next: ProjectState) {
+    // Aprovada pela produtora: nada se grava, e a folha à vista volta ao que era
+    if (travada()) {
+      sheetSelfEdit.current = false;
+      refrescarEditorRef.current();
+      return;
+    }
     const anterior = projectRef.current;
     // A edição veio da própria folha (tecla)? Se a gravação abaixo tiver de
     // juntar, essa junção também é "da folha": a folha inline não pode
@@ -683,7 +723,7 @@ export default function ProjectEditor() {
   const porEmDiaRef = useRef(porEmDiaAoAcordar);
   porEmDiaRef.current = porEmDiaAoAcordar;
   useEffect(() => {
-    const acordou = () => { porEmDiaRef.current(); };
+    const acordou = () => { porEmDiaRef.current(); void atualizarLigacoes(); };
     // (na web o AppState segue a visibilidade do separador; uma janela que só
     // perdeu e recuperou o foco — a PWA ao lado do browser — não muda de
     // visibilidade, por isso ouve-se também o foco da janela)
@@ -754,7 +794,7 @@ export default function ProjectEditor() {
   const totais = projCalc?.totais ?? { ValorBruto: 0, IRS_valor: 0, IVA_valor: 0, SS_valor: 0, ValorFinal: 0 };
   // Horas pagas a 0 € por uma taxa gravada a 0 (storage/taxasZero.ts): a app
   // não adivinha se o 0 é de propósito — pergunta, na página e ao exportar.
-  const avisoTaxas = useMemo(() => avisoTaxasZero(project as any), [project]);
+  const avisoTaxas = useMemo(() => (fechada ? null : avisoTaxasZero(project as any)), [project, fechada]);
   const [avisoTaxasH, setAvisoTaxasH] = useState(0);
 
   const totalDias = useMemo(
@@ -1017,11 +1057,11 @@ export default function ProjectEditor() {
     const rPreset = getPreset(regionCode);
     const pc = calcProject(p as any);
     const build = pc.formato === "cinema" ? buildCinemaEditableSheetHtml : buildEditableSheetHtml;
-    return build(
+    return conformeLigada(build(
       p.perfil as any, p.projeto as any, p.dias, pc.calc as any, pc.totais as any, p.tabela as any,
       p.notas, i18n.language, regionCode, rPreset.currency, t("tax_disclaimer"), p.condicoes,
       { fiscal: p.fiscal as any, condTitulo: p.condTitulo, condBoxes: p.condBoxes, ...cinemaExtra(p, pc) }
-    );
+    ));
   }
 
   async function openEditHtml() {
@@ -1055,7 +1095,8 @@ export default function ProjectEditor() {
     // gravado paga 0 — escrever o salário depois já não as mudava e as horas
     // extra saíam a 0 € no PDF. Vazias, seguem o salário quando for escrito.
     // A regra vive em storage/taxasZero.ts (sementeTaxas), com testes.
-    const patch = sementeTaxas(p0.tabela as any);
+    // (numa folha aprovada não se semeia nada: está fechada)
+    const patch = ligadaRef.current === "fechada" ? {} : sementeTaxas(p0.tabela as any);
     let p = p0;
     if (Object.keys(patch).length) { p = { ...p0, tabela: { ...p0.tabela, ...patch } }; persist(p); }
 
@@ -1071,9 +1112,9 @@ export default function ProjectEditor() {
   function pushRows(next: ProjectState) {
     const pcN = calcProject(next as any);
     const cur = getPreset(regionCode).currency;
-    const rowsHtml = pcN.formato === "cinema"
+    const rowsHtml = conformeLigada(pcN.formato === "cinema"
       ? buildCinemaEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language, regionCode)
-      : buildEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language);
+      : buildEditableDayRowsHtml(next.dias, pcN.calc as any, next.tabela as any, cur, i18n.language));
     if (Platform.OS === "web") {
       const msg = { type: "ws:setRows", html: rowsHtml };
       editIframeRef.current?.contentWindow?.postMessage(msg, "*");
@@ -1108,6 +1149,8 @@ export default function ProjectEditor() {
     // Saiu de uma célula: re-push dos valores formatados (a célula já não está
     // focada, o ws:calc pode reescrevê-la — "12" → "12,00 €", vazio → automático)
     if (d.type === "ws:blur") { postEditCalc(p); return; }
+    // Aprovada com a folha já aberta: o que ainda vier dela não muda nada
+    if (ligadaRef.current === "fechada") { pushRows(p); return; }
 
     // Uma mudança A SÉRIO na folha de exemplo faz dela uma folha a sério (as
     // horas e os valores escritos por cima têm de contar nos totais — ver
@@ -1240,6 +1283,8 @@ export default function ProjectEditor() {
     switch (d.k) {
       case "perfil": next = { ...p, perfil: { ...p.perfil, [d.f]: oneLine(d.value) } }; break;
       case "projeto": {
+        // Numa folha ligada são os da produção (a folha já os mostra sem campo)
+        if (ligadaRef.current !== "nao" && CAMPOS_DA_PRODUCAO.has(d.f)) { sheetSelfEdit.current = false; return; }
         const val = d.f === "totalDias" ? numOpt(d.value) : oneLine(d.value);
         next = { ...p, projeto: { ...p.projeto, [d.f]: val } };
         break;
@@ -1384,49 +1429,7 @@ export default function ProjectEditor() {
     const totaisLocal = pcLocal.totais;
 
     // valida horas
-    const erros: string[] = [];
-    p.dias.forEach((d, idx) => {
-      const labelDia = `${t("day_n", { n: idx + 1 })} (${d.data || t("export_no_date", { defaultValue: "sem data" })})`;
-      if (d.diaSemTrabalho) return;
-      if (isCinema(p)) {
-        // Folga sem horas é descanso: nada a validar. Um dia normal sem horas
-        // paga 0 — avisar antes de exportar, em vez de sair uma folha errada.
-        if (d.folga && !d.inicio && !d.fim) return;
-        if (!d.inicio && !d.fim) {
-          erros.push(`${labelDia}: ${t("cinema_day_no_hours", { defaultValue: "sem horário preenchido" })}`);
-          return;
-        }
-      }
-
-      const inicioMin = parseTimeToMinutes(d.inicio);
-      const fimMin = parseTimeToMinutes(d.fim);
-      const refMin = parseTimeToMinutes(d.refeicaoTrabalho);
-      const jantarMin = parseTimeToMinutes(d.jantarTrabalho);
-
-      if (inicioMin === null)
-        erros.push(`${labelDia}: ${t("export_bad_start", { defaultValue: "hora de início inválida" })} (${d.inicio || "—"})`);
-      if (fimMin === null)
-        // Entrada marcada e Saída por marcar (registo rápido): diz-se qual é o
-        // dia e o que fazer, em vez de "hora de fim inválida ()". O dia
-        // continua a travar a exportação, como antes.
-        erros.push(
-          avisoTurnoAbertoNoPdf(d, idx + 1, (k, o) => String(t(k, o as any))) ??
-            `${labelDia}: ${t("export_bad_end", { defaultValue: "hora de fim inválida" })} (${d.fim || "—"})`
-        );
-      if (refMin === null)
-        erros.push(`${labelDia}: ${t("export_bad_meal", { defaultValue: "refeição inválida" })} (${d.refeicaoTrabalho || "—"})`);
-      if (jantarMin === null)
-        erros.push(`${labelDia}: ${t("export_bad_dinner", { defaultValue: "jantar inválido" })} (${d.jantarTrabalho || "—"})`);
-
-      // Fix #4: allow overnight shifts (fim < inicio) — engine handles them correctly.
-      // Only reject a zero-duration day (fim === inicio).
-      if (inicioMin !== null && fimMin !== null && fimMin === inicioMin) {
-        erros.push(
-          `${labelDia}: ${t("export_zero_length", { defaultValue: "a hora de início e a de fim são iguais" })}`
-        );
-      }
-    });
-
+    const erros = problemasDosDias(p.dias, isCinema(p), t as any);
     if (erros.length > 0) {
       avisar(t("check_data"), erros.join("\n"));
       return;
@@ -1640,7 +1643,7 @@ export default function ProjectEditor() {
     const p = projectRef.current!;
     askConfirm(
       t("delete_project_title"),
-      t("delete_project_msg"),
+      ligacao ? t("producao.lista.apagar_ligada", { producao: ligacao.producao.nome }) : t("delete_project_msg"),
       async () => {
         // idempotentes: cobre o projeto esteja onde estiver (ativo/arquivado)
         await deleteProject(p.id).catch(() => {});
@@ -1654,6 +1657,7 @@ export default function ProjectEditor() {
   }
 
   async function handleClearAll() {
+    if (travada()) return;
     const p = projectRef.current!;
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
@@ -1663,7 +1667,7 @@ export default function ProjectEditor() {
             descricao: t("day_description_default"),
             fiscal: await getEffectiveFiscal(),
           });
-          await persist(empty);
+          await persist(ligacao ? (folhaRecomecada(empty as any, ligacao) as any) : empty);
       },
       t("delete"),
       true
@@ -1872,7 +1876,7 @@ export default function ProjectEditor() {
           </Pressable>
         )}
         <Pressable
-          onPress={() => setMonthPickerOpen(true)}
+          onPress={() => { if (!travada()) setMonthPickerOpen(true); }}
           hitSlop={6}
           style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }, pressed && { opacity: 0.6 }]}
         >
@@ -1883,8 +1887,8 @@ export default function ProjectEditor() {
         {/* Só "Editar folha" — o export vive dentro do editor (botão Export PDF) */}
         <Pressable onPress={openEditHtml} style={({ pressed }) => [ss.mOpenBtn, pressed && { opacity: 0.9 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Ionicons name="create-outline" size={17} color="#fff" />
-            <Text style={ss.mOpenBtnText}>{t("edit_sheet", { defaultValue: "Editar folha" })}</Text>
+            <Ionicons name={fechada ? "eye-outline" : "create-outline"} size={17} color="#fff" />
+            <Text style={ss.mOpenBtnText}>{fechada ? t("producao.faixa.ver") : t("edit_sheet", { defaultValue: "Editar folha" })}</Text>
           </View>
         </Pressable>
 
@@ -2188,6 +2192,15 @@ export default function ProjectEditor() {
 
         </View>
 
+        {(ligacao || cancelada) && (
+          <View
+            style={{ marginTop: 10, marginBottom: 12, borderTopWidth: 1, borderColor: COLORS.border }}
+            onLayout={(e) => setFaixaH(Math.ceil(e.nativeEvent.layout.height) + 22)}
+          >
+            <FaixaProducao folha={project as any} ligacao={ligacao} cancelada={cancelada} antesDeSair={acabarDeGravar} />
+          </View>
+        )}
+
         <View style={{ paddingHorizontal: PAGE_X }}>
           {isPhone ? (
             renderMobileStats()
@@ -2215,8 +2228,9 @@ export default function ProjectEditor() {
                   // Folha até ao fundo da janela (cabeçalho + margens ~96px);
                   // o scroll exterior está desativado, por isso isto tem de
                   // caber certinho na janela
-                  // (menos o aviso das taxas a 0, quando aparece por cima)
-                  height: Math.max(560, winH - 96) - (avisoTaxas ? avisoTaxasH : 0),
+                  // (menos o aviso das taxas a 0 e a faixa da produção, quando
+                  // aparecem por cima)
+                  height: Math.max(560, winH - 96) - (avisoTaxas ? avisoTaxasH : 0) - (ligacao || cancelada ? faixaH : 0),
                   border: "1px solid #E5E6EA",
                   borderRadius: 10,
                   backgroundColor: "#fff",
@@ -2283,7 +2297,7 @@ export default function ProjectEditor() {
               label={t("move_to_month", { defaultValue: "Mover para outro mês" })}
               onPress={() => {
                 setMenuOpen(false);
-                setTimeout(() => setMonthPickerOpen(true), 450);
+                setTimeout(() => { if (!travada()) setMonthPickerOpen(true); }, 450);
               }}
             />
 

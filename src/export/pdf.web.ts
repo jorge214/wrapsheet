@@ -162,8 +162,16 @@ export async function exportPDF(
     perfil, projeto, dias, calculos, totais, tabela,
     notas, locale, region, currency, taxDisclaimer, condicoes, extra
   );
-  const fileName = fileNameFor(projeto, locale);
+  await entregarHtml(html, fileNameFor(projeto, locale), locale);
+}
 
+/** Um documento já desenhado (a folha da frente e a lista do contabilista de
+ *  uma produção) segue o mesmo caminho da folha. `nome` sem extensão. */
+export async function exportarHtml(html: string, nome: string, locale: string = "pt"): Promise<void> {
+  await entregarHtml(html, sanitizeFilename(nome) + ".pdf", locale);
+}
+
+async function entregarHtml(html: string, fileName: string, locale: string): Promise<void> {
   const hide = showBusy(GENERATING[locale] || GENERATING[locale.split("-")[0]] || GENERATING.en);
   try {
     const blob = await renderOnServer(html, fileName);

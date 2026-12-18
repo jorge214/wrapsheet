@@ -26,6 +26,10 @@
     {
       "source": "/maquete(.*)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/(producoes|convite|enviar|faturar|faturacao)(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ],
   "regions": ["dub1"],

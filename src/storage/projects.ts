@@ -564,12 +564,17 @@ export async function createProject(opts?: {
   diasSemana?: 5 | 6;
   /** Cinema: 0 = a semana do mês em foco (esta, no mês corrente), 1 = a seguinte */
   semanas?: 0 | 1;
+  /** A folha de um lugar numa produção (src/producao): o id já ligado ao lugar,
+   *  o perfil escolhido e a data do 1.º dia. Ausentes = como sempre. */
+  id?: string;
+  perfilId?: string;
+  primeiroDia?: string;
 }): Promise<string> {
-  const id = String(Date.now());
+  const id = opts?.id ?? String(Date.now());
   // Publicidade: hoje no mês corrente; noutro mês, o dia 1 dele (ver novaFolha.ts)
-  const primeiroDia = primeiroDiaPublicidade(opts?.mes, opts?.ano);
+  const primeiroDia = opts?.primeiroDia ?? primeiroDiaPublicidade(opts?.mes, opts?.ano);
 
-  const active = await getActiveProfile();
+  const active = (opts?.perfilId ? await getProfileById(opts.perfilId) : null) ?? (await getActiveProfile());
   const perfil = active ? blankPerfil(active as any) : blankPerfil();
   const fixas = (active as any)?.fixas || {};
   // Cinema: tarifas E condições próprias do perfil (as regras da semana não são
@@ -1181,11 +1186,14 @@ export async function markProjectToReceive(id: string): Promise<void> {
 // Mantém id, dados pessoais, tarifas da tabela e o estado pago/arquivado.
 export async function clearProjectData(
   id: string,
-  dayDescription: string
+  dayDescription: string,
+  /** O que se põe na folha limpa antes de a gravar (os dados da produção, numa
+   *  folha ligada: src/producao/folhaDoLugar.ts) */
+  depois: (p: ProjectState) => ProjectState = (p) => p
 ): Promise<ProjectState | null> {
   const p = await getProject(id);
   if (!p) return null;
-  const empty = folhaLimpa(p, { descricao: dayDescription, fiscal: effectiveFiscalOf(await getSettings()) });
+  const empty = depois(folhaLimpa(p, { descricao: dayDescription, fiscal: effectiveFiscalOf(await getSettings()) }));
   await saveProject(empty);
   return empty;
 }

@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "../auth/AuthContext";
 import { useLivePreview } from "../contexts/LivePreviewContext";
+import { guardarDestino } from "../producao/destino";
 import { getSettings } from "../storage/appSettings";
 import { useTheme } from "../theme/ThemeProvider";
 import { useSync } from "../sync/SyncProvider";
@@ -69,6 +70,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // — tem a sua própria faixa de navegação no topo.
   const isMaquete = pathname.startsWith("/maquete");
 
+  // Convite de uma produção (WrapSheet Produção): abre-se por um link do
+  // WhatsApp, quase sempre por quem ainda não tem conta. É o ecrã que diz o que
+  // fazer: nem slides, nem login forçado, nem mais nada por cima.
+  const isConvite = pathname === "/convite";
+  // Links de email e de outras pessoas (faturar, a produção…): sem sessão vão
+  // direitos ao login, e depois de entrar voltam aqui.
+  const isLigacaoProducao = /^\/(enviar|faturar|faturacao|producoes)(\/|$)/.test(pathname);
+
   // Primeira abertura: slides de introdução antes do login. Relê a flag a cada
   // navegação (depois do "Começar" fica true e não volta a aparecer). Os ecrãs
   // /auth/* ficam de fora para não sequestrar links de email (reset/confirmação).
@@ -83,10 +92,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isPublic =
     isAuthScreen ||
     isMaquete ||
+    isConvite ||
     pathname === "/" ||
     pathname === "/onboarding" ||
     pathname === "/privacy" ||
     pathname === "/terms";
+
+  // A app abriu num link destes (ou no de uma folha, que é para onde os emails
+  // mandam) sem sessão: guarda-se o caminho, para o login lá voltar. Só no
+  // ARRANQUE: quem termina a sessão a meio não quer voltar ao mesmo sítio.
+  const arrancou = useRef(false);
+  useEffect(() => {
+    if (loading || arrancou.current) return;
+    arrancou.current = true;
+    if (session || Platform.OS !== "web" || !(isLigacaoProducao || isProjectEditor)) return;
+    void guardarDestino(window.location.pathname + window.location.search);
+  }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Close the live PDF preview whenever we leave the project editor,
   // so it never lingers over other screens (Projects list, Archived, etc.).
@@ -123,8 +144,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Primeira entrada aberta: a app por baixo fica fora do alcance do teclado
   // (web: inert) e dos leitores de ecrã (aria-hidden / importantForAccessibility)
   // — sem isto o TalkBack e o Tab chegavam à lista e ao "+" por baixo dela.
-  // (nem por cima da maquete: lá não há folhas a sério para criar)
-  const peVisivel = primeiraEntrada && !!session && !isAuthScreen && !isMaquete && pathname !== "/onboarding";
+  // (nem por cima da maquete: lá não há folhas a sério para criar; nem do
+  // convite: aceitá-lo já cria o perfil e a primeira folha; nem nos ecrãs das
+  // produções, onde quem chega vem criar uma produção, enviar ou faturar — a
+  // pergunta fica guardada para quando abrir os projetos)
+  const peVisivel = primeiraEntrada && !!session && !isAuthScreen && !isMaquete && !isConvite && !isLigacaoProducao && pathname !== "/onboarding";
   const conteudoRef = useRef<any>(null);
   const sidebarRef = useRef<any>(null);
   useEffect(() => {
@@ -143,6 +167,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     onbComplete === false &&
     !isAuthScreen &&
     !isMaquete &&
+    !isConvite &&
+    !isLigacaoProducao &&
     pathname !== "/onboarding" &&
     pathname !== "/privacy" &&
     pathname !== "/terms"
@@ -157,14 +183,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // folha abria e fechava logo ao forçar landscape).
   return (
     <View style={[styles.root, Platform.OS === "web" ? { height } : { flex: 1 }]}>
-      {isWide && !isAuthScreen && !isMaquete && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
+      {isWide && !isAuthScreen && !isMaquete && !(isConvite && !session) && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
       <View ref={conteudoRef} style={styles.content} {...escondidoDosLeitores(peVisivel)}>
         <View style={isWide ? innerStyle : styles.contentInnerWide}>
           {children}
         </View>
       </View>
       {/* Convite para instalar a app (web, fora dos ecrãs de auth) */}
-      {Platform.OS === "web" && !isAuthScreen && !isMaquete && <InstallPrompt />}
+      {Platform.OS === "web" && !isAuthScreen && !isMaquete && !isConvite && <InstallPrompt />}
       {/* Contas novas: três perguntas e a primeira folha criada (por cima de
           qualquer ecrã; quem decide quando é o SyncProvider) */}
       <PrimeiraEntrada visible={peVisivel} onClose={fecharPrimeiraEntrada} />
@@ -198,7 +224,7 @@ function escondidoDosLeitores(escondido: boolean) {
 
 function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; escondida?: boolean }) {
   const { COLORS, mode } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bp = useBreakpoint();
@@ -224,6 +250,11 @@ function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; esc
       route: "/profiles",
       match: "/profiles",
     },
+    // A área da produtora: só no site e só em português (src/producao). O
+    // rótulo diz para quem é, para um técnico não a tomar pelos projetos dele.
+    ...(Platform.OS === "web" && i18n.language?.startsWith("pt")
+      ? [{ label: "Para produtoras", icon: "business-outline", route: "/producoes", match: "/producoes" } as NavItem]
+      : []),
   ];
 
   const navSettings: NavItem = {

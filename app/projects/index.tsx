@@ -56,6 +56,10 @@ import { PrivacyToggle } from "../../src/ui/PrivacyToggle";
 import { useDevicePref } from "../../src/ui/devicePref";
 import { projectsFormatPref, type FormatoFiltro } from "../../src/ui/projectsFormatPref";
 import { avisoFormato, naPasta, noFormato } from "../../src/format/formatFilter";
+import { folhaFechada } from "../../src/producao/estados";
+import { folhaRecomecada } from "../../src/producao/folhaDoLugar";
+import { ligacaoDaFolha, useLigacoes } from "../../src/producao/ligacoes";
+import { EstadoChip, LinkTexto } from "../../src/producao/ui/pecas";
 
 // As cores de cada formato nos botões do perfil (app/profiles/[id].tsx)
 const FORMAT_COLOR = { publicidade: "#c00000", cinema: "#2e75b6" } as const;
@@ -99,15 +103,30 @@ export default function ProjectsScreen() {
   const [valores, setValores] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
 
-  // Mensagem (toast) após uma ação — verde para sucesso, vermelho para apagar
-  const [toast, setToast] = useState<{ msg: string; kind: "success" | "danger" } | null>(null);
+  // Mensagem (toast) após uma ação — verde para sucesso, vermelho para apagar,
+  // cinzento para explicar porque não se fez (mais comprida: fica mais tempo)
+  const [toast, setToast] = useState<{ msg: string; kind: "success" | "danger" | "info" } | null>(null);
   const toastTimer = useRef<any>(null);
-  function showToast(msg: string, kind: "success" | "danger" = "success") {
+  function showToast(msg: string, kind: "success" | "danger" | "info" = "success") {
     setToast({ msg, kind });
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
+    toastTimer.current = setTimeout(() => setToast(null), kind === "info" ? 6000 : 2600);
   }
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // WrapSheet Produção (src/producao): que folhas são de um lugar numa produção
+  const { minhas, atualizar: atualizarLigacoes } = useLigacoes();
+  /** A produtora já aprovou esta folha? Está fechada: diz-se porquê. */
+  function travada(id: string): boolean {
+    const l = ligacaoDaFolha(minhas, id);
+    if (!l || !folhaFechada(l.estado)) return false;
+    showToast(t("producao.faixa.travada"), "info");
+    return true;
+  }
+  // "Tenho um código de uma produção": para quem trabalha em Portugal (ou já
+  // aceitou um convite). Nos outros países ainda não há produtoras a convidar.
+  const [emPortugal, setEmPortugal] = useState(false);
+  const mostraCodigo = emPortugal || !!i18n.language?.startsWith("pt") || !!minhas?.ligacoes.length;
 
   // pasta ativa: todos / a receber / arquivados (pagos)
   const [tab, setTab] = useState<"todos" | "areceber" | "arquivados">("todos");
@@ -178,6 +197,7 @@ export default function ProjectsScreen() {
         (b.updatedAt || "").localeCompare(a.updatedAt || "");
       setActiveProfileId(activeId);
       setProfiles(profs);
+      setEmPortugal((settings.region ?? "pt") === "pt");
       setProjects([...forActive(list)].sort(byDate));
       setArchived([...forActive(arch)].sort(byDate));
       // Valor final (a receber) por projeto — mesma regra fiscal do Dashboard,
@@ -198,7 +218,8 @@ export default function ProjectsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadProjects();
-    }, [loadProjects])
+      void atualizarLigacoes();
+    }, [loadProjects, atualizarLigacoes])
   );
 
   function openProject(id: string) {
@@ -267,13 +288,16 @@ export default function ProjectsScreen() {
 
   // Limpar projeto (zera a folha; mantém o projeto na lista)
   function clearRow(row: Row) {
+    if (travada(row.id)) return;
+    const l = ligacaoDaFolha(minhas, row.id);
     askConfirm(
       t("clear_project", { defaultValue: "Limpar projeto" }),
       t("clear_project_msg", { defaultValue: "Apaga o título, os dias, as horas, as notas e os dados da produção. Os impostos voltam aos da tua região. O teu nome, NIF, IBAN, salário e valores de horas extra ficam." }),
       async () => {
         const cleared = await clearProjectData(
           row.id,
-          t("day_description_default", { defaultValue: "Dia 1" })
+          t("day_description_default", { defaultValue: "Dia 1" }),
+          l ? (p) => folhaRecomecada(p, l) : undefined
         );
         if (cleared && user) syncProjectToCloud(user.id, cleared as any);
         await loadProjects();
@@ -370,6 +394,7 @@ export default function ProjectsScreen() {
 
   // ------- RENOMEAR -------
   function openRenameDialog(project: Project) {
+    if (travada(project.id)) return;
     setRenameId(project.id);
     setRenameValue(project.nome || "");
   }
@@ -604,6 +629,9 @@ export default function ProjectsScreen() {
     setOptsProject(project);
   }
 
+  // Apagar a folha de uma produção: o lugar continua a ser da pessoa
+  const ligacaoAApagar = ligacaoDaFolha(minhas, optsProject?.id);
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
       {/* HEADER */}
@@ -750,6 +778,7 @@ export default function ProjectsScreen() {
             a app abre. A lista já separa os cartões (gap), por isso sem margem. */}
         {isWide && <HojeCartao style={{ marginBottom: 0 }} />}
         {displayList.map((p) => {
+          const ligacao = ligacaoDaFolha(minhas, p.id);
           const updatedLabel = p.updatedAt
             ? dayjs(p.updatedAt).isValid()
               ? dayjs(p.updatedAt).format("DD/MM/YYYY HH:mm")
@@ -794,6 +823,7 @@ export default function ProjectsScreen() {
                       disabled={Platform.OS !== "web"}
                       onPress={(e: any) => {
                         e?.stopPropagation?.();
+                        if (travada(p.id)) return;
                         setTitleEditVal(p.nome || "");
                         setTitleEditId(p.id);
                       }}
@@ -832,23 +862,27 @@ export default function ProjectsScreen() {
               {/* Estado (pago / a receber — alterna ao tocar) + VALOR do trabalho
                   na mesma linha. O valor é a informação mais útil desta lista. */}
               <View style={s.statusRow}>
-                {p.archived ? (
-                  <Pressable
-                    hitSlop={8}
-                    onPress={(e: any) => { e?.stopPropagation?.(); unarchiveRow(p); }}
-                    style={({ pressed }) => [s.payBtn, s.payBtnOn, pressed && { opacity: 0.7 }]}
-                  >
-                    <Text style={[s.payBtnText, s.payBtnTextOn]}>✓ {t("paid", { defaultValue: "Pago" })}</Text>
-                  </Pressable>
-                ) : (
-                  <Pressable
-                    hitSlop={8}
-                    onPress={(e: any) => { e?.stopPropagation?.(); markPaidArchive(p); }}
-                    style={({ pressed }) => [s.payBtn, pressed && { opacity: 0.7 }]}
-                  >
-                    <Text style={s.payBtnText}>{t("to_receive", { defaultValue: "A Receber" })}</Text>
-                  </Pressable>
-                )}
+                <View style={s.statusLeft}>
+                  {p.archived ? (
+                    <Pressable
+                      hitSlop={8}
+                      onPress={(e: any) => { e?.stopPropagation?.(); unarchiveRow(p); }}
+                      style={({ pressed }) => [s.payBtn, s.payBtnOn, pressed && { opacity: 0.7 }]}
+                    >
+                      <Text style={[s.payBtnText, s.payBtnTextOn]}>✓ {t("paid", { defaultValue: "Pago" })}</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      hitSlop={8}
+                      onPress={(e: any) => { e?.stopPropagation?.(); markPaidArchive(p); }}
+                      style={({ pressed }) => [s.payBtn, pressed && { opacity: 0.7 }]}
+                    >
+                      <Text style={s.payBtnText}>{t("to_receive", { defaultValue: "A Receber" })}</Text>
+                    </Pressable>
+                  )}
+                  {/* Folha de uma produção: em que pé está com a produtora */}
+                  {ligacao && <EstadoChip estado={ligacao.estado} />}
+                </View>
                 <Text
                   style={s.cardValue}
                   numberOfLines={1}
@@ -945,6 +979,12 @@ export default function ProjectsScreen() {
           </View>
         ) : null}
 
+        {mostraCodigo && !searchQuery ? (
+          <View style={s.codigoBox}>
+            <LinkTexto texto={t("producao.lista.codigo")} onPress={() => router.push("/convite" as any)} cor={COLORS.sub} tamanho={13} />
+          </View>
+        ) : null}
+
         {loading ? (
           <Text style={s.loadingText}>
             {t("loading", { defaultValue: "A carregar…" })}
@@ -954,9 +994,12 @@ export default function ProjectsScreen() {
         <View style={{ height: 110 }} />
       </ScrollView>
 
-      {/* Toast (verde = sucesso, vermelho = apagado) */}
+      {/* Toast (verde = sucesso, vermelho = apagado, cinzento = explicação) */}
       {toast && (
-        <View style={[s.toast, toast.kind === "danger" && { backgroundColor: "#c62828" }]} pointerEvents="none">
+        <View
+          style={[s.toast, toast.kind === "danger" && { backgroundColor: "#c62828" }, toast.kind === "info" && { backgroundColor: "#333" }]}
+          pointerEvents="none"
+        >
           <Text style={s.toastText}>{toast.msg}</Text>
         </View>
       )}
@@ -1012,7 +1055,7 @@ export default function ProjectsScreen() {
                   { label: t("rename"), onPress: () => { setOptsProject(null); openRenameDialog(optsProject!); } },
                   {
                     label: t("move_to_month", { defaultValue: "Mover para outro mês" }),
-                    onPress: () => { const proj = optsProject!; setOptsProject(null); setMoveProject(proj); },
+                    onPress: () => { const proj = optsProject!; setOptsProject(null); if (!travada(proj.id)) setMoveProject(proj); },
                   },
                   { label: t("duplicate"), onPress: () => { setOptsProject(null); openDuplicateDialog(optsProject!); } },
                   ...(profiles.length >= 2
@@ -1045,7 +1088,9 @@ export default function ProjectsScreen() {
             ) : (
               <>
                 <Text style={[s.modalTitle, { color: COLORS.danger, marginTop: 8 }]}>
-                  {t("delete_project_msg")}
+                  {ligacaoAApagar
+                    ? t("producao.lista.apagar_ligada", { producao: ligacaoAApagar.producao.nome })
+                    : t("delete_project_msg")}
                 </Text>
                 <Pressable
                   style={({ pressed }) => [s.optRow, { backgroundColor: COLORS.danger }, pressed && { opacity: 0.85 }]}
@@ -1381,6 +1426,7 @@ const createStyles = (COLORS: any, mode: "light" | "dark") =>
       marginTop: 12,
       gap: 10,
     },
+    statusLeft: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, flexShrink: 1 },
     cardValue: { color: COLORS.text, fontWeight: "900", fontSize: 17 },
 
     cardPaid: { borderLeftWidth: 5, borderLeftColor: "#1a9c4e" },
@@ -1460,6 +1506,7 @@ const createStyles = (COLORS: any, mode: "light" | "dark") =>
 
     emptyBox: { paddingTop: 20, alignItems: "center" },
     formatHiddenBox: { paddingTop: 6, alignItems: "center" },
+    codigoBox: { paddingTop: 10, alignItems: "center" },
     emptyTitle: { color: COLORS.text, fontWeight: "900", fontSize: 16 },
     emptySub: {
       marginTop: 6,

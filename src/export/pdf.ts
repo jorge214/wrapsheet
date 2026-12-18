@@ -121,3 +121,17 @@ export async function exportPDF(
     throw e;
   }
 }
+
+/** Um documento já desenhado (ver pdf.web.ts). A área da produtora é só na web;
+ *  aqui existe para os mesmos ecrãs compilarem também na app. */
+export async function exportarHtml(html: string, nome: string, _locale: string = "pt"): Promise<void> {
+  const { uri } = await Print.printToFileAsync({ html, width: 842, height: 595 });
+  let outUri = uri;
+  if (FileSystem.cacheDirectory) {
+    const dest = `${FileSystem.cacheDirectory}${sanitizeFilename(nome)}.pdf`;
+    await FileSystem.deleteAsync(dest, { idempotent: true });
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    outUri = dest;
+  }
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(outUri);
+}
