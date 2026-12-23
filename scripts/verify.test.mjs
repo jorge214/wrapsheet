@@ -4,7 +4,8 @@
 // vez que o hook Stop correu, bloqueou por um erro que JÁ estava na linha de
 // base, só porque o Windows deu "c:" em vez de "C:" na mensagem do tsc.
 import { describe, expect, it } from "vitest";
-import { compararComBase, contarErros, normalizarErro } from "./verify.mjs";
+import { realpathSync } from "node:fs";
+import { ROOT, compararComBase, contarErros, normalizarErro } from "./verify.mjs";
 
 const ROOT_C = "C:/Users/jorge/app-horas-mobile";
 const err = (caminho, linha) =>
@@ -102,5 +103,12 @@ describe("a linha de base só encolhe", () => {
     const r = compararComBase(agora, base);
     expect(r.apareceram).toHaveLength(0);
     expect(r.desapareceram).toHaveLength(0);
+  });
+});
+
+describe("a pasta onde os testes correm", () => {
+  it("é a verdadeira (\"C:\"), mesmo que nos chamem por \"c:\": com as duas misturadas o vitest duplica módulos", () => {
+    expect(ROOT).toBe(realpathSync.native(ROOT));
+    if (process.platform === "win32") expect(ROOT).toMatch(/^[A-Z]:/);
   });
 });

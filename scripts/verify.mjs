@@ -16,11 +16,15 @@
 //     ficheiro é reescrito. Senão, arranjar um erro e voltar a parti-lo mais
 //     tarde passava como "conhecido".
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+// A pasta como o Windows a conhece ("C:"), e não como nos chamaram: o VS Code
+// abre-a como "c:", o vitest mistura as duas e carrega o MESMO módulo duas
+// vezes. Um teste limpava os dados numa cópia do clearLocal.ts e o código lia
+// a outra — falhava ao acaso, sobretudo com a máquina carregada (23/12/2026).
+export const ROOT = realpathSync.native(join(dirname(fileURLToPath(import.meta.url)), ".."));
 
 /**
  * Deixa uma linha de erro do tsc comparável com a linha de base. Sem isto a
