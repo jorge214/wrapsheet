@@ -183,6 +183,8 @@ export type Producao = {
   fechadaEm?: string | null;
   /** Os dados fiscais já foram apagados (prazo em retencao.ts) */
   dadosApagadosEm?: string | null;
+  /** Fora da lista principal; só uma produção fechada */
+  arquivadaEm?: string | null;
   departamentos: Departamento[];
 };
 
@@ -199,6 +201,7 @@ export type ProducaoResumo = {
   criadaEm?: string;
   fechadaEm?: string | null;
   dadosApagadosEm?: string | null;
+  arquivadaEm?: string | null;
   /** O acordo de horas, para a produção seguinte o repetir */
   regras?: RegrasHoras;
   /** Folhas aprovadas ou pagas cujo recibo não bate certo com elas */

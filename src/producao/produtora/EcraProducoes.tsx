@@ -12,7 +12,7 @@ import { fmtData, fmtDiaDe, fmtPeriodo, hojeIso } from "../datas";
 import { procurarProducoes } from "../procurar";
 import { dataDeApagar, quaseAApagar } from "../retencao";
 import type { ProducaoResumo } from "../tipos";
-import { Aviso, Botao, Cabecalho, Campo, Carregar, Cartao, COR, CustoEquipa, Etiqueta, ir, Pagina, RotuloSecao } from "../ui/pecas";
+import { Aviso, Botao, Cabecalho, Campo, Carregar, Cartao, COR, CustoEquipa, Etiqueta, ir, LinkTexto, Pagina, RotuloSecao } from "../ui/pecas";
 import { P, quantos } from "./comum";
 
 /** Com menos do que isto, a lista vê-se toda de uma vez. */
@@ -22,6 +22,7 @@ export function EcraProducoes() {
   const { repo, rotas } = useProducao();
   const lista = useLeitura(() => repo.lista(), "lista");
   const [texto, setTexto] = useState("");
+  const [verArquivo, setVerArquivo] = useState(false);
   const vazia = lista.dados?.length === 0;
   return (
     <Pagina>
@@ -30,7 +31,10 @@ export function EcraProducoes() {
         {(todas) => {
           if (!todas.length) return <SemProducoes />;
           const achadas = procurarProducoes(todas, texto);
-          const abertas = achadas.filter((p) => !p.fechadaEm), fechadas = achadas.filter((p) => p.fechadaEm);
+          const abertas = achadas.filter((p) => !p.fechadaEm), fechadas = achadas.filter((p) => p.fechadaEm && !p.arquivadaEm);
+          const arquivadas = achadas.filter((p) => p.fechadaEm && p.arquivadaEm);
+          // Quem procura, procura em tudo: o que se acha no arquivo fica à vista
+          const arquivoAberto = verArquivo || !!texto.trim();
           return (
             <>
               {todas.length >= PROCURAR_A_PARTIR_DE && (
@@ -42,6 +46,13 @@ export function EcraProducoes() {
                 <>
                   <RotuloSecao texto="Fechadas" />
                   <View style={{ gap: 12 }}>{fechadas.map((p) => <CartaoProducao key={p.id} p={p} />)}</View>
+                </>
+              )}
+              {arquivadas.length > 0 && (
+                <>
+                  <RotuloSecao texto={`Arquivadas · ${arquivadas.length}`} />
+                  {!texto.trim() && <LinkTexto texto={verArquivo ? "Esconder as arquivadas" : "Ver as arquivadas"} onPress={() => setVerArquivo((v) => !v)} />}
+                  {arquivoAberto && <View style={{ gap: 12, marginTop: texto.trim() ? 0 : 12 }}>{arquivadas.map((p) => <CartaoProducao key={p.id} p={p} />)}</View>}
                 </>
               )}
             </>

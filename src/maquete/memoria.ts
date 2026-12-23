@@ -294,6 +294,12 @@ export const repoMemoria: Repo = {
     const p = producaoAberta(id, false);
     if (p.dadosApagadosEm) erro("dados_apagados");
     p.fechadaEm = null;
+    p.arquivadaEm = null;
+  },
+  arquivar: async (id, sim) => {
+    const p = producaoAberta(id, false);
+    if (sim && !p.fechadaEm) erro("estado_diferente");
+    p.arquivadaEm = sim ? p.arquivadaEm ?? agoraIso() : null;
   },
   apagar: async (id) => {
     const p = producaoAberta(id, false);

@@ -126,7 +126,7 @@ function PaginaProducao({ p, recarregar }: { p: Producao; recarregar: () => Prom
             <LinkTexto texto="Fechar a produção" onPress={() => setAberta({ tipo: "fechar" })} />
             {t.comFolha === 0 && <LinkTexto texto="Apagar a produção" onPress={() => setAberta({ tipo: "apagar" })} />}
           </View>
-          <P fraco style={{ fontSize: 13 }}>Fecha-a quando estiver tudo pago. Fica para consulta, e podes reabri-la.</P>
+          <P fraco style={{ fontSize: 13 }}>Fecha-a quando estiver tudo pago. Fica para consulta, e podes reabri-la ou arquivá-la.</P>
         </View>
       )}
     </Pagina>
@@ -139,25 +139,42 @@ function AvisoFechada({ p, recarregar }: { p: Producao; recarregar: () => Promis
   const { COLORS } = useTheme();
   const { repo, rotas } = useProducao();
   const acao = useAcao();
+  // Nada se apaga: sai só da frente, na lista. Também depois de os dados fiscais saírem
+  const arquivo = (
+    <Botao
+      titulo={p.arquivadaEm ? "Tirar do arquivo" : "Arquivar"}
+      icone="archive-outline"
+      tipo="contorno"
+      pequeno
+      ocupado={acao.ocupado}
+      onPress={() => acao.correr(async () => { await repo.arquivar(p.id, !p.arquivadaEm); await recarregar(); })}
+    />
+  );
+  const erro = !!acao.erro && <Text accessibilityRole="alert" style={{ color: COLORS.danger, fontSize: 14, fontWeight: "700" }}>{acao.erro}</Text>;
+  const titulo = `Fechada a ${fmtDiaDe(p.fechadaEm!)}${p.arquivadaEm ? " · arquivada" : ""}`;
   if (p.dadosApagadosEm)
     return (
       <Aviso
         icone="lock-closed-outline"
-        titulo={`Fechada a ${fmtDiaDe(p.fechadaEm!)}`}
+        titulo={titulo}
         texto={`Os dados fiscais dos técnicos foram apagados a ${fmtDiaDe(p.dadosApagadosEm)}, como manda a proteção de dados. Ficaram os nomes, as funções, os dias e os totais. Já não se pode reabrir.`}
-      />
+      >
+        <View style={{ flexDirection: "row", marginTop: 8 }}>{arquivo}</View>
+        {erro}
+      </Aviso>
     );
   return (
     <Aviso
       icone="lock-closed-outline"
-      titulo={`Fechada a ${fmtDiaDe(p.fechadaEm!)}`}
+      titulo={titulo}
       texto={`Está só para consulta. A ${fmtData(dataDeApagar(p.fechadaEm)!)} apagam-se os dados fiscais dos técnicos (NIF, morada, IBAN, documentos e recibos): exporta antes o que precisares para a contabilidade.`}
     >
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
         <Botao titulo="Exportar" icone="download-outline" pequeno onPress={() => ir(rotas.frente(p.id))} />
         <Botao titulo="Reabrir" icone="lock-open-outline" tipo="contorno" pequeno ocupado={acao.ocupado} onPress={() => acao.correr(async () => { await repo.reabrir(p.id); await recarregar(); })} />
+        {arquivo}
       </View>
-      {!!acao.erro && <Text accessibilityRole="alert" style={{ color: COLORS.danger, fontSize: 14, fontWeight: "700" }}>{acao.erro}</Text>}
+      {erro}
     </Aviso>
   );
 }

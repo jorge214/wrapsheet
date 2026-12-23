@@ -305,6 +305,21 @@ describe("a produção", () => {
     expect((await lugar("ca-img-1", "cafe-aurora")).estado).toBe("aprovada");
   });
 
+  it("arquivar: só fechada, não perde nada, e reabrir tira do arquivo", async () => {
+    const naLista = async () => (await repo.lista()).find((p) => p.id === "cafe-aurora")!;
+    expect(await recusa(repo.arquivar("doce-lua", true))).toBe("estado_diferente");
+    const antes = await naLista();
+    await repo.arquivar("cafe-aurora", true);
+    const { arquivadaEm, ...resto } = await naLista();
+    expect(arquivadaEm).toBeTruthy();
+    expect(resto).toEqual(antes);
+    await repo.arquivar("cafe-aurora", false);
+    expect((await naLista()).arquivadaEm).toBeNull();
+    await repo.arquivar("cafe-aurora", true);
+    await repo.reabrir("cafe-aurora");
+    expect((await naLista()).arquivadaEm).toBeNull();
+  });
+
   it("só se apaga sem folhas enviadas, e os convites dela deixam de funcionar", async () => {
     expect(await recusa(repo.apagar("doce-lua"))).toBe("ja_tem_folhas");
     await repo.apagar("telecom-atlantico");

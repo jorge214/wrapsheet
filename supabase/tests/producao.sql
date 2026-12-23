@@ -328,7 +328,15 @@ begin
   perform public.producao_fechar(prod);
   perform pg_temp.ok(pg_temp.erro('select public.producao_decidir(''' || l1 || ''', ''aprovar'', 3)') = 'fechada' and pg_temp.erro('select public.producao_editar(''' || prod || ''', ''{}'')') = 'fechada', 'fechada: só leitura para a produtora');
   perform pg_temp.ok(public.producao_convite(novo)->>'estado' = 'fechada', 'fechada: os convites não abrem');
+  perform public.producao_arquivar(prod, true);
+  perform pg_temp.ok(public.producao_ver(prod)->>'arquivadaEm' is not null and public.producao_lista()#>>'{0,arquivadaEm}' is not null, 'arquivada: continua a ler-se, com a data');
+  perform pg_temp.ok((select count(*) from public.producao_envios where producao_id = prod) > 0, 'arquivar não apaga folhas');
+  perform pg_temp.sou(p2);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_arquivar(''' || prod || ''', false)') = 'nao_encontrada', 'P2 não mexe no arquivo de P1');
+  perform pg_temp.sou(p1);
   perform public.producao_reabrir(prod);
+  perform pg_temp.ok(public.producao_ver(prod)->>'arquivadaEm' is null, 'reabrir tira do arquivo');
+  perform pg_temp.ok(pg_temp.erro('select public.producao_arquivar(''' || prod || ''', true)') = 'estado_diferente', 'uma produção aberta não se arquiva');
   perform public.producao_decidir(l1, 'aprovar', 3);
   perform public.producao_fechar(prod);
   perform pg_temp.servidor();

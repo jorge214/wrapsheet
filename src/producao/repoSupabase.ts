@@ -95,6 +95,7 @@ export const repoSupabase: Repo = {
     }),
   fechar: (id) => rpc("producao_fechar", { p_id: id }),
   reabrir: (id) => rpc("producao_reabrir", { p_id: id }),
+  arquivar: (id, sim) => rpc("producao_arquivar", { p_id: id, p_sim: sim }),
   apagar: (id) => rpc("producao_apagar", { p_id: id }),
 
   // ── Técnico ──

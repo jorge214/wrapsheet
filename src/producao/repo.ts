@@ -96,6 +96,8 @@ export interface RepoProdutora {
   decidir(lugarId: string, acao: Acao, versao: number, o?: { nota?: string; data?: string; ref?: string }): Promise<void>;
   fechar(id: string): Promise<void>;
   reabrir(id: string): Promise<void>;
+  /** Tira-a da frente na lista (ou volta a pô-la). Só fechada; nada se apaga */
+  arquivar(id: string, sim: boolean): Promise<void>;
   /** Só uma produção sem folhas enviadas */
   apagar(id: string): Promise<void>;
 }
