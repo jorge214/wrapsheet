@@ -62,11 +62,13 @@ export function montarExemplo(p: ProjectState, hoje: Date, t: (k: string, o?: an
 }
 
 /** Chamado depois de cada sincronização. Silencioso: qualquer falha = não faz nada. */
-export async function criarExemploSePreciso(user: { id: string; user_metadata?: Record<string, any> } | null): Promise<void> {
+/** Devolve se criou a folha (a lista, já aberta, tem de se voltar a ler) */
+export async function criarExemploSePreciso(user: { id: string; user_metadata?: Record<string, any> } | null): Promise<boolean> {
+  let criou = false;
   try {
-    if (!user) return;
+    if (!user) return false;
     const jaMarcado = !!user.user_metadata?.[MARCA_EXEMPLO];
-    if (jaMarcado) return;
+    if (jaMarcado) return false;
     const locais = (await listProjects()).length + (await listArchivedProjects()).length;
     let naNuvem: number | null = null;
     if (locais === 0) {
@@ -77,16 +79,18 @@ export async function criarExemploSePreciso(user: { id: string; user_metadata?: 
     if (!precisaDeExemplo({ jaMarcado, locais, naNuvem })) {
       // Já tem folhas: marca para não voltar a contar a cada sincronização.
       if (locais > 0 || (naNuvem ?? 0) > 0) await supabase.auth.updateUser({ data: { [MARCA_EXEMPLO]: true } });
-      return;
+      return false;
     }
     const id = await createProject();
     const base = await getProject(id);
-    if (!base) return;
+    if (!base) return false;
     const t = (k: string, o?: any) => String(i18n.t(k, o));
     const gravado = await saveProject(montarExemplo(base, new Date(), t));
+    criou = true;
     await syncProjectToCloud(user.id, gravado as any);
     await supabase.auth.updateUser({ data: { [MARCA_EXEMPLO]: true } });
   } catch {
     // nunca impede a app de arrancar
   }
+  return criou;
 }

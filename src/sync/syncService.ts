@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { epocaDosDados } from "../storage/clearLocal";
 import { Profile, deleteProfile, listProfiles, upsertProfile } from "../storage/profile";
 import {
   ProjectState,
@@ -189,14 +190,20 @@ export type LinhaDaCloud = { data?: any; updated_at?: any };
  *   • uma lápide mais nova apaga a folha local, ativa ou arquivada ("apagada");
  *   • senão grava-se a da cloud com o carimbo DELA, e o estado arquivado
  *     segue o que a cloud diz ("aplicada").
+ * `epoca`: a dos dados quando se fez o pedido (ver epocaDosDados). Se entretanto
+ * se saiu da conta, a linha já não tem lugar neste aparelho ("fora").
  */
-export async function aplicarLinhaDaCloud(row: LinhaDaCloud): Promise<"invalida" | "local" | "apagada" | "aplicada"> {
+export async function aplicarLinhaDaCloud(
+  row: LinhaDaCloud,
+  epoca: number = epocaDosDados()
+): Promise<"invalida" | "local" | "apagada" | "aplicada" | "fora"> {
   const remote: any = row?.data;
   if (!remote?.id) return "invalida";
   const remoteTs = Math.max(ts(remote.updatedAt), ts(row.updated_at));
 
   const resultado = await emExclusivo(async () => {
     const local = await getProject(remote.id);
+    if (epoca !== epocaDosDados()) return "fora" as const;
     if (local && ts(local.updatedAt) >= remoteTs) return "local" as const; // local ganha
 
     if (remote.deleted) {
@@ -213,33 +220,40 @@ export async function aplicarLinhaDaCloud(row: LinhaDaCloud): Promise<"invalida"
       // remoto diz "ativo": tira a cópia arquivada antes de gravar
       await deleteArchivedProject(state.id).catch(() => {});
     }
+    if (epoca !== epocaDosDados()) return "fora" as const;
     await saveProject(state as ProjectState, { keepTimestamp: true });
     if (archived && !isArchivedLocal) {
       await archiveProject(state.id).catch(() => {});
     }
     return "aplicada" as const;
   });
+  if (resultado === "fora") return resultado;
   confrontadaEm.set(String(remote.id), Date.now());
   falhouEm.delete(String(remote.id));
   return resultado;
 }
 
-async function downloadProjects(userId: string): Promise<void> {
+/** Devolve se alguma folha mudou neste aparelho */
+async function downloadProjects(userId: string, epoca: number): Promise<boolean> {
   const { data, error } = await supabase
     .from("projects")
     .select("data, updated_at")
     .eq("user_id", userId);
 
-  if (error) { await syncErr("downloadProjects", error); return; }
-  if (!data) return;
+  if (error) { await syncErr("downloadProjects", error); return false; }
+  if (!data) return false;
 
+  let mudou = false;
   for (const row of data) {
     try {
-      await aplicarLinhaDaCloud(row as LinhaDaCloud);
+      const r = await aplicarLinhaDaCloud(row as LinhaDaCloud, epoca);
+      if (r === "fora") break;
+      if (r === "aplicada" || r === "apagada") mudou = true;
     } catch {
       // skip invalid rows
     }
   }
+  return mudou;
 }
 
 /**
@@ -278,6 +292,7 @@ export async function pullProjectFromCloud(
   if (opts?.seMaisVelhaQueMs != null && idade < opts.seMaisVelhaQueMs) return "recente";
   const falha = falhouEm.get(projectId);
   if (opts?.seNaoFalhouHaMenosDeMs != null && falha != null && Date.now() - falha < opts.seNaoFalhouHaMenosDeMs) return "falhou";
+  const epoca = epocaDosDados();
   const falhou = () => {
     falhouEm.set(projectId, Date.now());
     return "falhou" as const;
@@ -311,7 +326,7 @@ export async function pullProjectFromCloud(
   }
   try {
     const row = data?.[0];
-    if (row) await aplicarLinhaDaCloud(row);
+    if (row) await aplicarLinhaDaCloud(row, epoca);
     // Ainda não está na cloud (nunca foi enviada): não há lá nada mais novo
     else confrontadaEm.set(projectId, Date.now());
     falhouEm.delete(projectId);
@@ -321,15 +336,17 @@ export async function pullProjectFromCloud(
   }
 }
 
-async function downloadProfiles(userId: string): Promise<void> {
+/** Devolve se algum perfil mudou neste aparelho */
+async function downloadProfiles(userId: string, epoca: number): Promise<boolean> {
   const { data, error } = await supabase
     .from("profiles")
     .select("data, updated_at")
     .eq("user_id", userId);
 
-  if (error) { await syncErr("downloadProfiles", error); return; }
-  if (!data) return;
+  if (error) { await syncErr("downloadProfiles", error); return false; }
+  if (!data) return false;
 
+  let mudou = false;
   for (const row of data) {
     try {
       const remote: any = row.data;
@@ -337,20 +354,24 @@ async function downloadProfiles(userId: string): Promise<void> {
       const remoteTs = Math.max(ts(remote.updatedAt), ts((row as any).updated_at));
 
       const locals = await listProfiles();
+      if (epoca !== epocaDosDados()) break; // saiu-se da conta entretanto
       const local = locals.find((p) => p.id === remote.id);
       if (local && ts(local.updatedAt) >= remoteTs) continue;
 
       if (remote.deleted) {
         await deleteProfile(remote.id).catch(() => {});
+        mudou = true;
         continue;
       }
 
       const { deleted, ...state } = remote;
       await upsertProfile(state as Profile, { keepTimestamp: true });
+      mudou = true;
     } catch {
       // skip invalid rows
     }
   }
+  return mudou;
 }
 
 /* ---------- Sync per-item (after save) ---------- */
@@ -422,11 +443,19 @@ export async function deleteProfileFromCloud(userId: string, profileId: string):
 
 /* ---------- Full sync on login ---------- */
 
-export async function fullSync(userId: string): Promise<void> {
+/** Devolve se o download mudou alguma coisa neste aparelho: os ecrãs que já
+ *  estavam abertos leram os dados ANTES dele e têm de os voltar a ler. */
+export async function fullSync(userId: string): Promise<boolean> {
+  let mudou = false;
+  const epoca = epocaDosDados();
   await guard("fullSync", async () => {
     await uploadProjects(userId);
     await uploadProfiles(userId);
-    await downloadProjects(userId);
-    await downloadProfiles(userId);
+    // (sem ||: os dois correm sempre; e o que já mudou conta, mesmo que o outro falhe)
+    if (epoca !== epocaDosDados()) return; // saiu-se da conta entretanto
+    if (await downloadProjects(userId, epoca)) mudou = true;
+    if (epoca !== epocaDosDados()) return;
+    if (await downloadProfiles(userId, epoca)) mudou = true;
   });
+  return mudou;
 }

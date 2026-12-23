@@ -89,6 +89,7 @@ import {
   type Necessidade,
   type TipoConfirmacao,
 } from "../src/storage/registoHoje";
+import { useSync } from "../src/sync/SyncProvider";
 import { useTheme } from "../src/theme/ThemeProvider";
 import {
   dataEmDuasLinhas,
@@ -285,6 +286,7 @@ export default function HojeScreen() {
   );
 
   const userId = user?.id ?? null;
+  const { versaoDados } = useSync();
 
   /** Lê e, a seguir, confronta a folha escolhida com a cloud; se lá havia uma cópia mais nova, relê. */
   const refrescar = useCallback(
@@ -351,7 +353,7 @@ export default function HojeScreen() {
         clearTimeout(relogio);
         sub.remove();
       };
-    }, [userId, chaveParams, refrescar, tique])
+    }, [userId, chaveParams, refrescar, tique, versaoDados])
   );
 
   useEffect(

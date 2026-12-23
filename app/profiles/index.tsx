@@ -33,6 +33,7 @@ import { getMaxProfiles, HARD_MAX_PROFILES, waitForServerEntitlement } from "../
 import { getActiveEntitlement } from "../../src/lib/purchases";
 import { rejectedProfileNotice, storeAware } from "../../src/lib/storeRules";
 import { consumeProfileRejected, deleteProfileFromCloud } from "../../src/sync/syncService";
+import { useSync } from "../../src/sync/SyncProvider";
 import { useTheme } from "../../src/theme/ThemeProvider";
 
 // Android: o aviso de perfil recusado a quem JÁ pagou mostra-se uma vez por
@@ -136,10 +137,11 @@ export default function ProfilesListScreen() {
     })();
   }, [user?.id]);
 
+  const { versaoDados } = useSync();
   useFocusEffect(
     useCallback(() => {
       refresh();
-    }, [])
+    }, [versaoDados])
   );
 
   async function handleNew() {

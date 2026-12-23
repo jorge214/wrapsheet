@@ -77,6 +77,7 @@ vi.mock("../lib/supabase", () => ({
 
 const { archiveProject, getProject, listArchivedProjects, listProjects, saveProject } = await import("../storage/projects");
 const { aplicarLinhaDaCloud, emExclusivo, fullSync, pullProjectFromCloud, syncProjectToCloud } = await import("./syncService");
+const { clearLocalUserData } = await import("../storage/clearLocal");
 
 function folha(id: string, updatedAt: string, extra: any = {}) {
   return {
@@ -496,5 +497,63 @@ describe("sem rede, pedir UMA folha falha LOGO (não ao fim das novas tentativas
     expect(chamadas).toBe(1);
     corta.abort();
     expect((await lento).error).toBeTruthy();
+  });
+});
+
+describe("a sincronização diz se mudou alguma coisa (os ecrãs abertos voltam a ler)", () => {
+  it("aparelho novo: trouxe folhas", async () => {
+    nuvem.projects = [linha(folha("so-na-cloud", T1))];
+    expect(await fullSync("conta-1")).toBe(true);
+  });
+  it("tudo em dia: não mudou nada", async () => {
+    await local(folha("em-dia", T1));
+    nuvem.projects = [linha(folha("em-dia", T1))];
+    expect(await fullSync("conta-1")).toBe(false);
+  });
+  it("uma folha apagada noutro aparelho também conta", async () => {
+    await local(folha("apagada", T1));
+    nuvem.projects = [linha({ id: "apagada", deleted: true, updatedAt: T2 })];
+    expect(await fullSync("conta-1")).toBe(true);
+  });
+  it("só um perfil novo também conta", async () => {
+    nuvem.profiles = [linha({ id: "perfil-1", nome: "Ana", updatedAt: T1 })];
+    expect(await fullSync("conta-1")).toBe(true);
+  });
+  it("sem rede: não mudou nada, e não rebenta", async () => {
+    nuvem.erro = { message: "Failed to fetch" };
+    expect(await fullSync("conta-1")).toBe(false);
+  });
+});
+
+describe("sair da conta a meio de um download", () => {
+  it("o que chega depois já não se escreve no aparelho limpo", async () => {
+    await local(folha("minha", T1));
+    let solta!: () => void;
+    nuvem.espera = new Promise<void>((r) => { solta = r; });
+    nuvem.projects = [linha(folha("minha", T2)), linha(folha("outra-minha", T2))];
+    nuvem.profiles = [linha({ id: "perfil-1", nome: "Ana", updatedAt: T1 })];
+    const corrida = fullSync("conta-1");
+    await espera(5);
+    await clearLocalUserData();
+    solta();
+    expect(await corrida).toBe(false);
+    expect([...mem.keys()].filter((k) => /^(projects|profiles):/.test(k))).toEqual([]);
+  });
+  it("e o pedido de uma folha só também não", async () => {
+    let solta!: () => void;
+    nuvem.espera = new Promise<void>((r) => { solta = r; });
+    nuvem.projects = [linha(folha("so-uma", T2))];
+    const pedido = pullProjectFromCloud("conta-1", "so-uma");
+    await espera(5);
+    await clearLocalUserData();
+    solta();
+    await pedido;
+    expect(await getProject("so-uma")).toBeNull();
+  });
+  it("a seguir, quem volta a entrar recebe tudo", async () => {
+    await clearLocalUserData();
+    nuvem.projects = [linha(folha("minha", T1))];
+    expect(await fullSync("conta-1")).toBe(true);
+    expect(await getProject("minha")).not.toBeNull();
   });
 });

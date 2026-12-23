@@ -66,6 +66,7 @@ const FORMAT_COLOR = { publicidade: "#c00000", cinema: "#2e75b6" } as const;
 
 type Row = Project & { archived?: boolean };
 import { useAuth } from "../../src/auth/AuthContext";
+import { useSync } from "../../src/sync/SyncProvider";
 import { deleteProjectFromCloud, syncProjectToCloud } from "../../src/sync/syncService";
 import { FREE_PROJECT_LIMIT } from "../../src/storage/freeTier";
 import { useTheme } from "../../src/theme/ThemeProvider";
@@ -98,10 +99,13 @@ export default function ProjectsScreen() {
   const s = useMemo(() => createStyles(COLORS, mode), [COLORS, mode]);
 
   const { user } = useAuth();
+  const { versaoDados, aChegar } = useSync();
   const [projects, setProjects] = useState<Project[]>([]);
   const [archived, setArchived] = useState<Project[]>([]);
   const [valores, setValores] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
+  // Já se leu o aparelho uma vez? Antes disso não se sabe se a lista está vazia
+  const [lida, setLida] = useState(false);
 
   // Mensagem (toast) após uma ação — verde para sucesso, vermelho para apagar,
   // cinzento para explicar porque não se fez (mais comprida: fica mais tempo)
@@ -207,6 +211,7 @@ export default function ProjectsScreen() {
       for (const p of full) vmap[p.id] = projectFinalValue(p, eff);
       setValores(vmap);
     } finally {
+      setLida(true);
       setLoading(false);
     }
   }, []);
@@ -219,8 +224,13 @@ export default function ProjectsScreen() {
     useCallback(() => {
       loadProjects();
       void atualizarLigacoes();
-    }, [loadProjects, atualizarLigacoes])
+      // versaoDados: a sincronização trouxe folhas com a lista já aberta
+    }, [loadProjects, atualizarLigacoes, versaoDados])
   );
+
+  // Aparelho ainda sem folhas e a primeira sincronização a correr: diz-se "a
+  // carregar". "Sem projetos neste mês" fazia pensar que se tinham perdido.
+  const esperaPelasFolhas = !projects.length && !archived.length && (aChegar || !lida);
 
   function openProject(id: string) {
     router.push(`/projects/${id}`);
@@ -935,7 +945,11 @@ export default function ProjectsScreen() {
           </View>
         ) : null}
 
-        {displayList.length === 0 && !searchQuery && (formatNotice.escondeTudo || formatNotice.escondidos > 0) ? (
+        {esperaPelasFolhas ? (
+          <View style={s.emptyBox}>
+            <Text style={s.emptyTitle}>{t("loading", { defaultValue: "A carregar…" })}</Text>
+          </View>
+        ) : displayList.length === 0 && !searchQuery && (formatNotice.escondeTudo || formatNotice.escondidos > 0) ? (
           // O formato lembrado de outra vez esconde tudo o que esta pasta tinha:
           // dizer "Sem projetos neste mês" seria mentira (há, noutro formato).
           // Diz-se qual é o filtro e dá-se a saída num toque.
@@ -985,7 +999,7 @@ export default function ProjectsScreen() {
           </View>
         ) : null}
 
-        {loading ? (
+        {loading && !esperaPelasFolhas ? (
           <Text style={s.loadingText}>
             {t("loading", { defaultValue: "A carregar…" })}
           </Text>

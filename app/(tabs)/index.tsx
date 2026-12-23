@@ -17,12 +17,14 @@ import { usePrivacy } from "../../src/ui/privacy";
 import { PrimeirosPassos } from "../../src/ui/PrimeirosPassos";
 import { PrivacyToggle } from "../../src/ui/PrivacyToggle";
 import { useIsWide } from "../../src/ui/useBreakpoint";
+import { useSync } from "../../src/sync/SyncProvider";
 import { WrapSheetLogo } from "../../src/ui/WrapSheetLogo";
 
 export default function HomeHub() {
   const { COLORS } = useTheme();
   const { t } = useTranslation();
   const { session, loading } = useAuth();
+  const { versaoDados } = useSync();
   const isWide = useIsWide();
   // Modo privacidade: o número grande deste cartão é o que se vê primeiro ao
   // abrir a app — foi por causa dele que o modo foi pedido.
@@ -69,7 +71,7 @@ export default function HomeHub() {
       return () => {
         alive = false;
       };
-    }, [session])
+    }, [session, versaoDados])
   );
 
   if (loading) {

@@ -33,6 +33,7 @@ import {
 } from "../../src/storage/projects";
 import { eExemplo } from "../../src/storage/exemploMarca";
 import { getActiveProfileId } from "../../src/storage/profile";
+import { useSync } from "../../src/sync/SyncProvider";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { MonthYearPicker } from "../../src/ui/MonthYearPicker";
 import { usePrivacy } from "../../src/ui/privacy";
@@ -100,6 +101,7 @@ export default function DashboardScreen() {
   const locale = i18n.language;
   const labelMes = useMemo(() => fmtMonthLabel(mes, ano, locale), [mes, ano, locale]);
 
+  const { versaoDados } = useSync();
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -146,10 +148,11 @@ export default function DashboardScreen() {
 
   // Recarrega sempre que o ecrã fica em foco (ex.: voltar depois de apagar ou
   // editar projetos) — senão os totais do mês/ano ficavam em cache antiga.
+  // E quando a sincronização traz dados com ele aberto (versaoDados).
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load, versaoDados])
   );
 
   // Limites de ano do seletor: do ano mais antigo com dados até 2050

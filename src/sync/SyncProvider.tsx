@@ -4,10 +4,12 @@ import { useAuth } from "../auth/AuthContext";
 import { enviarFilaPdf } from "../lib/eventos";
 import {
   clearLocalUserData,
+  epocaDosDados,
   getLastUserId,
   setLastUserId,
 } from "../storage/clearLocal";
 import { fullSync } from "./syncService";
+import { deveSincronizar } from "./quandoSincronizar";
 import { backfillProfileIds } from "../storage/projects";
 import { criarExemploSePreciso } from "../storage/exemplo";
 import { aplicarDadosPendentes, verificarPrimeiraEntrada } from "../storage/primeiraEntrada";
@@ -20,12 +22,22 @@ type SyncCtx = {
   fecharPrimeiraEntrada: () => void;
   /** Volta a abrir as três perguntas (cartão dos passos, a quem disse "Agora não") */
   abrirPrimeiraEntrada: () => void;
+  /** Sobe quando a sincronização muda os dados do aparelho. Um ecrã que os
+   *  mostra põe-na nas dependências do useFocusEffect, para os voltar a ler:
+   *  sem isto, quem entrava num computador novo via "Sem projetos neste mês"
+   *  até sair e voltar à lista (23/12/2026). */
+  versaoDados: number;
+  /** A primeira sincronização desta conta ainda não acabou: uma lista vazia
+   *  quer dizer "a carregar", não "não tens nada". */
+  aChegar: boolean;
 };
 
 const SyncContext = createContext<SyncCtx>({
   primeiraEntrada: false,
   fecharPrimeiraEntrada: () => {},
   abrirPrimeiraEntrada: () => {},
+  versaoDados: 0,
+  aChegar: false,
 });
 export const useSync = () => useContext(SyncContext);
 
@@ -33,6 +45,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const lastSyncRef = useRef<number>(0);
   const [primeiraEntrada, setPrimeiraEntrada] = useState(false);
+  const [versaoDados, setVersaoDados] = useState(0);
+  // A conta cuja primeira sincronização já acabou (bem ou mal)
+  const [prontaDe, setProntaDe] = useState<string | null>(null);
   // A conta com sessão AGORA: uma sincronização que ainda corre depois de
   // sair da conta (ou de trocar) não pode abrir a primeira entrada à seguinte.
   const uidRef = useRef<string | undefined>(user?.id);
@@ -58,17 +73,23 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     await setLastUserId(uid);
 
     const now = Date.now();
-    // Throttle: don't sync more than once every 30 seconds (bypass na troca
-    // de conta — o download dos dados da conta nova não pode ficar retido)
-    if (!switched && now - lastSyncRef.current < 30_000) return;
+    // No máximo uma vez a cada 30 s, a não ser que os dados do aparelho não
+    // sejam desta conta: ver quandoSincronizar.ts
+    if (!deveSincronizar({ uid, donoLocal: last, agora: now, ultima: lastSyncRef.current })) return;
     lastSyncRef.current = now;
-    await fullSync(uid);
+    const epoca = epocaDosDados();
+    const mudou = await fullSync(uid);
     // Entretanto saiu da conta ou entrou outra: nada desta corrida pode tocar
     // nos dados (ou na sessão) da seguinte
-    if (uidRef.current !== uid) return;
+    // (a mesma pessoa pode ter saído e voltado a entrar: essa corrida é outra)
+    if (uidRef.current !== uid || epoca !== epocaDosDados()) return;
     // Multi-perfil: carimba os projetos legados (sem profileId) com o perfil
     // ativo — depois do download, para carimbar já com os dados mais recentes.
     await backfillProfileIds();
+    if (uidRef.current !== uid || epoca !== epocaDosDados()) return;
+    // Os ecrãs abertos leram o aparelho antes do download: voltam a ler
+    if (mudou) setVersaoDados((v) => v + 1);
+    setProntaDe(uid);
     // Exportações de PDF registadas sem rede (ver lib/eventos.ts) e os dados
     // do diálogo de exportação que não chegaram ao perfil por falta de rede
     await enviarFilaPdf(uid);
@@ -99,14 +120,23 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     // Quem ainda não tem nenhuma folha (local E na nuvem) recebe uma de exemplo,
     // uma vez por conta. Depois do download, para não a criar a quem só está
     // num aparelho novo.
-    await criarExemploSePreciso(user as any);
+    if (await criarExemploSePreciso(user as any)) setVersaoDados((v) => v + 1);
   }
 
   // Sync on login. A cada troca de conta (e ao sair) a primeira entrada fecha.
   useEffect(() => {
     abertaAMao.current = false;
     setPrimeiraEntrada(false);
-    if (user) runSync();
+    setProntaDe(null);
+    let destaSessao = true;
+    if (user) {
+      const uid = user.id;
+      // Aconteça o que acontecer, a lista não fica "a carregar" para sempre
+      runSync()
+        .catch((e) => console.error("[sync] runSync:", e))
+        .finally(() => { if (destaSessao) setProntaDe(uid); });
+    }
+    return () => { destaSessao = false; };
   }, [user?.id]);
 
   // Sync on app foreground
@@ -121,6 +151,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     <SyncContext.Provider
       value={{
         primeiraEntrada,
+        versaoDados,
+        aChegar: !!user && prontaDe !== user.id,
         fecharPrimeiraEntrada: () => {
           abertaAMao.current = false;
           setPrimeiraEntrada(false);

@@ -20,6 +20,7 @@ import i18n from "../i18n/i18n";
 import { atualizarFolha, carregarHoje } from "../storage/gravarRegisto";
 import type { ProjectState } from "../storage/projects";
 import { hojeISO, proximoPasso, situacaoDoFoco, type ProximoPasso, type SituacaoFoco } from "../storage/registoHoje";
+import { useSync } from "../sync/SyncProvider";
 import { useTheme } from "../theme/ThemeProvider";
 import { dataMedia, estadoDaLinha, nomeDaFolha } from "./hojeTexto";
 import { rotaHoje } from "./rotaHoje";
@@ -40,6 +41,7 @@ export function HojeCartao({ style }: { style?: any }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  const { versaoDados } = useSync();
   // undefined = ainda a ler (o cartão não ocupa lugar até se saber se aparece)
   const [resumo, setResumo] = useState<Resumo | null | undefined>(undefined);
 
@@ -77,7 +79,7 @@ export function HojeCartao({ style }: { style?: any }) {
       return () => {
         vivo = false;
       };
-    }, [userId])
+    }, [userId, versaoDados])
   );
 
   if (!userId || !resumo) return null;

@@ -22,7 +22,7 @@ export function PrimeirosPassos({ style }: { style?: any }) {
   const { COLORS } = useTheme();
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { primeiraEntrada, abrirPrimeiraEntrada } = useSync();
+  const { primeiraEntrada, abrirPrimeiraEntrada, versaoDados } = useSync();
   const [estado, setEstado] = useState<EstadoPassos | null>(null);
   const [perfilId, setPerfilId] = useState("");
 
@@ -40,7 +40,7 @@ export function PrimeirosPassos({ style }: { style?: any }) {
   useFocusEffect(
     useCallback(() => {
       carregar();
-    }, [carregar])
+    }, [carregar, versaoDados])
   );
   // Ao acabar a primeira entrada o cartão aparece logo, sem mudar de ecrã
   useEffect(() => {
