@@ -11,7 +11,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { useIsWide } from "../../ui/useBreakpoint";
 import { useAcao, useLeitura, useProducao } from "../contexto";
 import { fmtPeriodo, periodosDaProducao } from "../datas";
-import { frenteDaProducao, frenteDoDepartamento, temForaDasDatas, type FrenteDepartamento, type FrenteProducao, type OrcadoReal, type TotaisFrente } from "../frente";
+import { desvioParcial, dizFaltam, frenteDaProducao, frenteDoDepartamento, temForaDasDatas, type FrenteDepartamento, type FrenteProducao, type OrcadoReal, type TotaisFrente } from "../frente";
 import type { Producao } from "../tipos";
 import { Aviso, Botao, Cabecalho, Carregar, Cartao, COR, CustoEquipa, dinheiro, Escolhas, ir, OrcadoRealLinha, Pagina, RotuloSecao } from "../ui/pecas";
 import { NaoExiste, P, PaginaSemDados, quantos, umParam } from "./comum";
@@ -129,6 +129,7 @@ function Orcado({ um, inteira }: { um?: FrenteDepartamento; inteira: FrenteProdu
   const { COLORS } = useTheme();
   const largo = useIsWide();
   const o = um ? um.orcado : inteira.orcado;
+  const faltam = um ? um.faltam : inteira.faltam;
   if (!o) return null;
   const nota = !um && inteira.orcadoParcial ? "O total só conta os departamentos com orçamento." : undefined;
   if (um || !largo)
@@ -139,12 +140,12 @@ function Orcado({ um, inteira }: { um?: FrenteDepartamento; inteira: FrenteProdu
           {!um && inteira.blocos.map((b) => (
             <View key={b.depId} style={{ gap: 4, borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingBottom: 12 }}>
               <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "800" }}>{b.departamento}</Text>
-              {b.orcado ? <OrcadoRealLinha compacto o={b.orcado} /> : <P fraco>Sem orçamento. Real: {dinheiro(b.totais.base)}</P>}
+              {b.orcado ? <OrcadoRealLinha compacto o={b.orcado} faltam={b.faltam} /> : <P fraco>Sem orçamento. Real: {dinheiro(b.totais.base)}</P>}
             </View>
           ))}
           <View style={{ gap: 4 }}>
             {!um && <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "900" }}>Total</Text>}
-            <OrcadoRealLinha o={o} nota={nota} />
+            <OrcadoRealLinha o={o} faltam={faltam} nota={nota} />
           </View>
         </Cartao>
       </>
@@ -152,16 +153,17 @@ function Orcado({ um, inteira }: { um?: FrenteDepartamento; inteira: FrenteProdu
   const celula = (texto: string, i: number, x: { cor?: string; forte?: boolean }) => (
     <Text key={i} style={{ flex: i === 0 ? 1.4 : 1, textAlign: i === 0 ? "left" : "right", color: x.cor ?? COLORS.text, fontSize: 14, fontWeight: x.forte ? "900" : i === 0 ? "800" : "500", fontVariant: ["tabular-nums"] }}>{texto}</Text>
   );
-  const linha = (nome: string, real: number, x: OrcadoReal | null, forte = false) => {
-    const cor = x && x.desvio !== 0 ? (x.desvio > 0 ? COR.ambar : COR.verde) : undefined;
+  const linha = (nome: string, real: number, x: OrcadoReal | null, porChegar: number, forte = false) => {
+    const parcial = !!x && desvioParcial(x, porChegar);
+    const cor = x && x.desvio !== 0 && !parcial ? (x.desvio > 0 ? COR.ambar : COR.verde) : undefined;
     const sinal = x && x.desvio > 0 ? "+" : "";
     return (
       <View key={nome} style={{ flexDirection: "row", gap: 12, paddingVertical: 10, borderTopWidth: forte ? 1.5 : 1, borderTopColor: forte ? COLORS.text : COLORS.border }}>
         {celula(nome, 0, { forte })}
         {celula(x ? dinheiro(x.orcado) : "sem orçamento", 1, { forte, cor: x ? undefined : COLORS.sub })}
         {celula(dinheiro(real), 2, { forte })}
-        {celula(x ? `${sinal}${dinheiro(x.desvio)}` : "—", 3, { forte, cor: x ? cor : COLORS.sub })}
-        {celula(x?.desvioPct != null ? `${sinal}${String(x.desvioPct).replace(".", ",")} %` : "—", 4, { forte, cor: x ? cor : COLORS.sub })}
+        {celula(!x ? "—" : parcial ? "parcial" : `${sinal}${dinheiro(x.desvio)}`, 3, { forte, cor: x ? cor : COLORS.sub })}
+        {celula(parcial ? dizFaltam(porChegar) : x?.desvioPct != null ? `${sinal}${String(x.desvioPct).replace(".", ",")} %` : "—", 4, { forte, cor: x ? cor : COLORS.sub })}
       </View>
     );
   };
@@ -174,8 +176,8 @@ function Orcado({ um, inteira }: { um?: FrenteDepartamento; inteira: FrenteProdu
             <Text key={x} style={{ flex: i === 0 ? 1.4 : 1, textAlign: i === 0 ? "left" : "right", color: COLORS.sub, fontSize: 12, fontWeight: "900" }}>{x}</Text>
           ))}
         </View>
-        {inteira.blocos.map((b) => linha(b.departamento, b.totais.base, b.orcado))}
-        {linha(nota ? "Total com orçamento" : "Total", o.real, o, true)}
+        {inteira.blocos.map((b) => linha(b.departamento, b.totais.base, b.orcado, b.faltam))}
+        {linha(nota ? "Total com orçamento" : "Total", o.real, o, faltam, true)}
       </Cartao>
       {!!nota && <P fraco style={{ marginTop: 6 }}>{nota} Desvio com + é acima do orçado.</P>}
     </>

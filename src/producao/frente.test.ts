@@ -14,7 +14,7 @@ import { calcProject } from "../calc/project";
 import { round2 } from "../calc/engine";
 import { despesaTeste, envioTeste, folhaTeste, lugarTeste, producaoTeste } from "./exemplosDeTeste";
 import {
-  confereTotais, contarEstados, encontrarLugar, frenteDaProducao, frenteDoDepartamento, linhaDaFrente,
+  confereTotais, contarEstados, desvioParcial, encontrarLugar, frenteDaProducao, frenteDoDepartamento, linhaDaFrente,
   nomeDoLugar, orcadoReal, regimeDoEnvio, temForaDasDatas, totaisDoEnvio,
 } from "./frente";
 
@@ -234,6 +234,27 @@ describe("orçado contra real", () => {
     expect(orcadoReal(0, 120)).toEqual({ orcado: 0, real: 120, desvio: 120, desvioPct: null });
     expect(orcadoReal(null, 120)).toBeNull();
     expect(orcadoReal(undefined, 120)).toBeNull();
+  });
+
+  it("faltam as folhas por chegar e as devolvidas; um convite cancelado e uma produção fechada já não", () => {
+    const folha = () => envioTeste(folhaTeste([dia10h("2026-11-23")], { salarioDia: 200 }));
+    const deps = [
+      { nome: "Imagem", orcamento: 1000, lugares: [
+        lugarTeste("enviada", folha()), lugarTeste("aceite"), lugarTeste("devolvida", folha()),
+        lugarTeste("devolvida", folha(), { conviteFechado: true, codigo: null }),
+      ] },
+      { nome: "Som", lugares: [lugarTeste("convidado")] },
+    ];
+    // Imagem: a aceite e uma das devolvidas = 2. No total só contam os
+    // departamentos com orçamento, por isso o Som não entra.
+    const fp = frenteDaProducao(producaoTeste(deps));
+    expect(fp.blocos.map((b) => b.faltam)).toEqual([2, 1]);
+    expect(fp.faltam).toBe(2);
+    // Real 200 contra 1000: abaixo, mas ainda não é poupança
+    expect(desvioParcial(fp.orcado!, fp.faltam)).toBe(true);
+    expect(desvioParcial(orcadoReal(100, 200)!, 2)).toBe(false); // já passou: é certo
+    expect(desvioParcial(fp.orcado!, 0)).toBe(false);
+    expect(frenteDaProducao(producaoTeste(deps, { fechadaEm: "2026-12-01T10:00" })).faltam).toBe(0);
   });
 
   it("não se compara uma semana com o orçamento da produção inteira", () => {

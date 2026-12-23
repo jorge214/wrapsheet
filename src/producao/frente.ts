@@ -204,6 +204,17 @@ export function orcadoReal(orcado: number | null | undefined, real: number): Orc
   return { orcado, real, desvio, desvioPct: orcado > 0 ? Math.round((desvio / orcado) * 1000) / 10 : null };
 }
 
+/** As folhas que ainda vão mexer no real: as que não chegaram e as devolvidas.
+ *  Um convite cancelado já não traz nada. */
+const folhasQueFaltam = (linhas: LinhaFrente[]) =>
+  linhas.filter((l) => !l.conviteFechado && (!l.valores || foraDoTotal(l.estado))).length;
+
+/** Faltam folhas e ainda se está abaixo do orçado: esse desvio não é poupança,
+ *  é só o que ainda não chegou. Já acima, o desvio é certo e só pode crescer. */
+export const desvioParcial = (o: OrcadoReal, faltam: number) => faltam > 0 && o.desvio <= 0;
+
+export const dizFaltam = (n: number) => (n === 1 ? "falta 1 folha" : `faltam ${n} folhas`);
+
 export type FrenteDepartamento = {
   depId: string;
   departamento: string;
@@ -211,6 +222,8 @@ export type FrenteDepartamento = {
   linhas: LinhaFrente[];
   totais: TotaisFrente;
   orcado: OrcadoReal | null;
+  /** Folhas que ainda faltam para o real ser o final (0 = produção fechada) */
+  faltam: number;
 };
 
 export type FrenteProducao = {
@@ -220,6 +233,8 @@ export type FrenteProducao = {
   orcado: OrcadoReal | null;
   /** Há departamentos sem orçamento (e por isso fora da comparação acima) */
   orcadoParcial: boolean;
+  /** Folhas que faltam nos departamentos com orçamento */
+  faltam: number;
 };
 
 function linhasDe(dep: Departamento, periodo?: Periodo): LinhaFrente[] {
@@ -239,29 +254,34 @@ function linhasDe(dep: Departamento, periodo?: Periodo): LinhaFrente[] {
   });
 }
 
-function blocoDe(dep: Departamento, periodo?: Periodo): FrenteDepartamento {
+function blocoDe(dep: Departamento, fechada: boolean, periodo?: Periodo): FrenteDepartamento {
   const linhas = linhasDe(dep, periodo);
   const totais = totaisDe(linhas);
   const orcamento = dep.orcamento ?? null;
   // Com um período escolhido não se compara: o orçamento é da produção inteira
-  return { depId: dep.id, departamento: dep.nome, orcamento, linhas, totais, orcado: periodo ? null : orcadoReal(orcamento, totais.base) };
+  return {
+    depId: dep.id, departamento: dep.nome, orcamento, linhas, totais,
+    orcado: periodo ? null : orcadoReal(orcamento, totais.base),
+    faltam: fechada ? 0 : folhasQueFaltam(linhas),
+  };
 }
 
 /** Folha da frente de um departamento (undefined se não existe). */
 export function frenteDoDepartamento(p: Producao, depId: string, periodo?: Periodo): FrenteDepartamento | undefined {
   const dep = p.departamentos.find((d) => d.id === depId);
-  return dep && blocoDe(dep, periodo);
+  return dep && blocoDe(dep, !!p.fechadaEm, periodo);
 }
 
 /** Folha da frente da produção inteira: um bloco por departamento + total geral. */
 export function frenteDaProducao(p: Producao, periodo?: Periodo): FrenteProducao {
-  const blocos = p.departamentos.map((d) => blocoDe(d, periodo));
+  const blocos = p.departamentos.map((d) => blocoDe(d, !!p.fechadaEm, periodo));
   const com = blocos.filter((b) => b.orcado);
   return {
     blocos,
     totais: totaisDe(blocos.flatMap((b) => b.linhas)),
     orcado: com.length ? orcadoReal(soma(com.map((b) => b.orcado!.orcado)), soma(com.map((b) => b.orcado!.real))) : null,
     orcadoParcial: com.length > 0 && com.length < blocos.length,
+    faltam: com.reduce((s, b) => s + b.faltam, 0),
   };
 }
 

@@ -9,6 +9,7 @@
 import { DECISOES, acoesPossiveis, folhaFechada, foraDoTotal, podeTirarLugar, tecnicoPodeEnviar } from "../producao/estados";
 import { gerarCodigo, normalizarCodigo } from "../producao/codigos";
 import { agoraIso, dataValida, hojeIso, somarDias } from "../producao/datas";
+import { compararRecibo } from "../producao/faturar";
 import { faltasNaFicha } from "../producao/ficha";
 import { funcaoDoLugar, nomeDoLugar } from "../producao/frente";
 import { erroRegras } from "../producao/regras";
@@ -114,9 +115,13 @@ function resumo(p: ProducaoMem): ProducaoResumo {
   const porEstado = { convidado: 0, aceite: 0, enviada: 0, devolvida: 0, aprovada: 0, paga: 0 };
   for (const l of lugares) porEstado[l.estado]++;
   const orcamentos = p.departamentos.flatMap((d) => (d.orcamento == null ? [] : [d.orcamento]));
-  const { departamentos: _d, logos: _l, regras: _r, ...dados } = p;
+  // Pelos totais do envio, como a base de dados (os ecrãs comparam pelo motor)
+  const porConfirmar = lugares.filter((l) => l.recibo && l.aprovadaVersao != null
+    && (l.recibo.versao !== l.aprovadaVersao || compararRecibo(l.recibo, l.envios[l.envios.length - 1].totais).length));
+  const { departamentos: _d, logos: _l, ...dados } = p;
   return {
     ...dados,
+    recibosPorConfirmar: porConfirmar.length,
     orcamento: orcamentos.length ? r2(orcamentos.reduce((a, b) => a + b, 0)) : null,
     lugares: lugares.length, comFolha: com.length, porEstado,
     totais: {
@@ -163,7 +168,7 @@ function limparPorEnviar(l: LugarMem): void {
   for (const [id, x] of Object.entries(S.documentos)) if (x.lugarId === l.id && !x.enviado) delete S.documentos[id];
 }
 
-const semDono = { folhaId: undefined, aceiteEm: null } as const;
+const semDono = { folhaId: undefined, aceiteEm: null, aceitePor: null } as const;
 
 // ─── As respostas ─────────────────────────────────────────────────────────────
 
@@ -309,15 +314,15 @@ export const repoMemoria: Repo = {
     if (a.l.estado !== "convidado") return { estado: "usado" };
     if (a.p.fechadaEm) return { estado: "fechada" };
     const { nome, produtora, inicio, fim, regras } = a.p;
-    return copia({ estado: "livre" as const, codigo, producao: { nome, produtora, inicio, fim, regras }, departamento: a.d.nome, funcao: a.l.funcao });
+    return copia({ estado: "livre" as const, codigo, producao: { nome, produtora, inicio, fim, regras }, departamento: a.d.nome, funcao: a.l.funcao, ...(S.comConta ? { nome: a.l.nome } : {}) });
   },
-  aceitar: async (txt, folhaId) => {
+  aceitar: async (txt, folhaId, nome) => {
     if (!S.comConta) erro("sem_sessao");
     const c = await repoMemoria.convite(txt);
     if (c.estado !== "livre") return c;
     if (todos().some((x) => x.l.folhaId === folhaId)) erro("folha_ja_ligada");
     const a = todos().find((x) => x.l.codigo === c.codigo)!;
-    Object.assign(a.l, { estado: "aceite", folhaId, aceiteEm: agoraIso() });
+    Object.assign(a.l, { estado: "aceite", folhaId, aceiteEm: agoraIso(), aceitePor: texto(nome, 80) });
     return { estado: "meu", codigo: c.codigo, ligacao: ligacao(a) };
   },
   minhas: async () => ({

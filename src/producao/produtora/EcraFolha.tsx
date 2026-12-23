@@ -12,13 +12,15 @@ import { useIsWide } from "../../ui/useBreakpoint";
 import { useAcao, useLeitura, useProducao } from "../contexto";
 import { fmtData, fmtDataHora, fmtDiaDe } from "../datas";
 import { acoesPossiveis } from "../estados";
-import { compararRecibo, reciboDeOutraVersao, ROTULO_CAMPO_RECIBO } from "../faturar";
+
 import { avisosDaFicha, fmtIban, fmtNif } from "../ficha";
 import { abrirQuando } from "../ficheiros";
 import { oQueMudou } from "../folhaEnvio";
 import { confereTotais, encontrarLugar, funcaoDoLugar, linhaDaFrente, nomeDoLugar, todosLugares, type LinhaValores } from "../frente";
 import type { Documento, Envio, Lugar, Producao } from "../tipos";
 import { Aviso, Botao, BotaoCopiar, Cabecalho, Carregar, Cartao, COR, dinheiro, Escolhas, EstadoChip, Linha, LinkTexto, Pagina, RotuloSecao, useToast } from "../ui/pecas";
+import { AvisoRecibo, reciboPorConfirmar } from "./avisoRecibo";
+import { CartoesDias } from "./CartoesDias";
 import { NaoExiste, P, PaginaSemDados, umParam } from "./comum";
 import { Decidir } from "./decidir";
 import { pdfDaFolha } from "./exportar";
@@ -254,27 +256,17 @@ function ReciboDoTecnico({ l, p }: { l: Lugar; p: Producao }) {
       </>
     );
   }
-  const outra = reciboDeOutraVersao(r, l.aprovadaVersao);
-  const diferencas = l.aprovadaVersao != null ? compararRecibo(r, linhaDaFrente(l.envio!)) : [];
   return (
     <>
       <RotuloSecao texto="Recibo" />
       <Cartao style={{ gap: 12 }}>
         {l.aprovadaVersao == null ? (
           <Aviso texto="A folha foi reaberta depois deste recibo. Quando a aprovares outra vez, a app volta a compará-los." />
-        ) : diferencas.length ? (
-          <Aviso tom="alerta" titulo="Não bate com a folha">
-            {diferencas.map((x) => (
-              <Text key={x.campo} style={{ color: COR.ambar, fontSize: 14, lineHeight: 20 }}>
-                {ROTULO_CAMPO_RECIBO[x.campo]}: {dinheiro(x.recibo)} no recibo, {dinheiro(x.folha)} na folha.
-              </Text>
-            ))}
-            <Text style={{ color: COR.ambar, fontSize: 14, lineHeight: 20 }}>Fala com o técnico: pode ter de anular este recibo e emitir outro.</Text>
-          </Aviso>
+        ) : reciboPorConfirmar(l) ? (
+          <AvisoRecibo l={l} />
         ) : (
-          !outra && <Aviso tom="ok" titulo="Bate certo com a folha" />
+          <Aviso tom="ok" titulo="Bate certo com a folha" />
         )}
-        {outra && <Aviso tom="alerta" texto={`Este recibo é da v${r.versao}, mas a aprovada é a v${l.aprovadaVersao}. Confirma com o técnico se há outro.`} />}
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", columnGap: 28, rowGap: 12 }}>
           {([["Número", r.numero || "—"], ["Valor base", dinheiro(r.base)], ["IVA", dinheiro(r.iva)], ["Retenção", dinheiro(r.retencao)], ["Importância recebida", dinheiro(r.total)]] as const).map(([rotulo, valor]) => (
             <View key={rotulo}>
@@ -338,6 +330,9 @@ function AFolha({ e, p, nome }: { e: Envio; p: Producao; nome: string }) {
   const acao = useAcao();
   const moldura = useRef<HTMLIFrameElement>(null);
   const [altura, setAltura] = useState(600);
+  // No telefone, primeiro os dias em cartões; no computador, a folha
+  const largo = useIsWide();
+  const [inteira, setInteira] = useState(false);
   const html = useMemo(() => folhaRecebidaHtml(e).ecra.replace("</body>", () => `${DIZ_A_ALTURA}</body>`), [e]);
   useEffect(() => {
     const ouvir = (ev: MessageEvent) => {
@@ -355,9 +350,20 @@ function AFolha({ e, p, nome }: { e: Envio; p: Producao; nome: string }) {
         direita={<Botao titulo="Tirar PDF" icone="download-outline" tipo="contorno" pequeno ocupado={acao.ocupado} onPress={() => acao.correr(() => pdfDaFolha(p, nome, e))} />}
       />
       <P fraco style={{ marginBottom: 10 }}>Tal como o técnico a enviou. É só para ler: os valores são dele, e só ele os muda.</P>
+      {!largo && (
+        <View style={{ marginBottom: 12 }}>
+          <Escolhas
+            rotulo="Como ver a folha"
+            opcoes={[{ valor: "dias", texto: "Dia a dia" }, { valor: "folha", texto: "Folha completa" }]}
+            valor={inteira ? "folha" : "dias"}
+            mudar={(v) => setInteira(v === "folha")}
+          />
+        </View>
+      )}
       {!!acao.erro && <Aviso tom="erro" texto={acao.erro} style={{ marginBottom: 10 }} />}
+      {!largo && !inteira && <CartoesDias e={e} />}
       {/* Nunca allow-same-origin: a folha foi escrita por outra pessoa */}
-      {React.createElement("iframe", {
+      {(largo || inteira) && React.createElement("iframe", {
         ref: moldura,
         srcDoc: html,
         sandbox: "allow-scripts",

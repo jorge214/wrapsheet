@@ -25,6 +25,14 @@ describe("a folha como o técnico a enviou", () => {
     expect(pdf).toContain(IMAGEM);
   });
 
+  it("o acordo da produção sai antes das condições do técnico", () => {
+    const t = texto(folhaRecebidaHtml(envioTeste(folha({ condBoxes: [{ titulo: "Extras", texto: "A partir da 10.ª hora" }] }))).pdf);
+    expect(t.indexOf("ACORDO DESTA PRODUÇÃO")).toBeGreaterThan(0);
+    expect(t.indexOf("ACORDO DESTA PRODUÇÃO")).toBeLessThan(t.indexOf("A partir da 10.ª hora"));
+    // e o texto corrido das folhas antigas continua lá
+    expect(texto(folhaRecebidaHtml(envioTeste(folha({ condicoes: "Pagamento a 30 dias" }))).pdf)).toContain("Pagamento a 30 dias");
+  });
+
   it("na língua da folha, com o aviso fiscal nessa língua", () => {
     const t = texto(folhaRecebidaHtml(envioTeste(folha({ idioma: "it", regiao: "it" }))).pdf);
     expect(t).toContain("Importo netto");

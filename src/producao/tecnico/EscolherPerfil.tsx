@@ -10,6 +10,7 @@ import type { Profile } from "../../storage/profile";
 import { useProducao } from "../contexto";
 import type { NovoPerfil } from "../local";
 import { Aviso, Botao, Campo, RotuloSecao } from "../ui/pecas";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { OpcaoCartao, Texto } from "./comum";
 import { lerValor } from "./valores";
 
@@ -45,7 +46,7 @@ export function EscolherPerfil({
   const avancar = () => {
     if (perfil) return criar({ perfilId: perfil.id });
     setTentou(true);
-    if (erros.nome || erros.funcao || erros.salario) return;
+    if (erros.nome || erros.funcao || erros.salario) return irAoPrimeiroErro();
     criar({ novoPerfil: { nome: nome.trim(), funcao: minhaFuncao.trim(), salarioDia: lerValor(salario) ?? undefined } });
   };
 

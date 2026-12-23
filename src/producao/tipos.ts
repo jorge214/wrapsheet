@@ -143,6 +143,8 @@ export type Lugar = {
   /** Código do convite em vigor (null com o convite fechado) */
   codigo?: string | null;
   aceiteEm?: string | null;
+  /** O nome do perfil de quem aceitou (null = ninguém, ou uma app antiga) */
+  aceitePor?: string | null;
   /** Nota da última devolução (só enquanto está devolvida) */
   nota?: string | null;
   aprovadaEm?: string | null;
@@ -197,6 +199,10 @@ export type ProducaoResumo = {
   criadaEm?: string;
   fechadaEm?: string | null;
   dadosApagadosEm?: string | null;
+  /** O acordo de horas, para a produção seguinte o repetir */
+  regras?: RegrasHoras;
+  /** Folhas aprovadas ou pagas cujo recibo não bate certo com elas */
+  recibosPorConfirmar?: number;
   /** Σ dos orçamentos dos departamentos que o têm; null = nenhum */
   orcamento?: number | null;
   lugares: number;
@@ -267,6 +273,8 @@ export type Convite =
       producao: Pick<ProducaoDoTecnico, "nome" | "produtora" | "inicio" | "fim" | "regras">;
       departamento: string;
       funcao?: string | null;
+      /** Quem a produtora espera. Só vem com a sessão aberta. */
+      nome?: string | null;
     }
   | { estado: "meu"; codigo: string; ligacao: Ligacao }
   | { estado: "usado" | "anulado" | "fechada" | "desconhecido" | "muitas" };

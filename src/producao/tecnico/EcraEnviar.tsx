@@ -15,9 +15,12 @@ import type { Profile } from "../../storage/profile";
 import type { ProjectState } from "../../storage/projects";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useAcao, useLeitura, useProducao } from "../contexto";
+import { frasesDiferentes } from "../condicoesAcordo";
 import { fmtData, fmtDataHora, fmtDiaMes, fmtPeriodo } from "../datas";
+import { diasPorPreencher } from "../diasPorPreencher";
 import { folhaFechada, tecnicoPodeEnviar } from "../estados";
-import { fichaCompleta, fichaDoPerfil } from "../ficha";
+import { folhaComAcordo } from "../folhaDoLugar";
+import { fichaCompleta, fichaDoPerfil, nifErrado } from "../ficha";
 import type { OpcoesDaFolha } from "../local";
 import { codigoDoErro, ErroProducao } from "../repo";
 import type { FichaFaturacao, Ligacao, LigacaoCancelada, TotaisEnvio } from "../tipos";
@@ -201,10 +204,14 @@ function Enviar({ dados, reler, aoEnviar }: { dados: Dados; reler: () => Promise
   const [ivaDaApp, setIvaDaApp] = useState<number | undefined>();
   useEffect(() => { void getEffectiveFiscal().then((f) => setIvaDaApp(f.IVA_percent), () => {}); }, []);
   const ivaDaFolha = Number(folha.fiscal?.IVA_percent) > 0 ? folha.fiscal?.IVA_percent : ivaDaApp;
-  const ficha = useMemo(() => fichaCompleta(fichaDoPerfil(perfil, ivaDaFolha)), [perfil, ivaDaFolha]);
+  // Com um NIF português errado a ficha volta a abrir-se, para se corrigir
+  const ficha = useMemo(() => (nifErrado(perfil?.nif) ? null : fichaCompleta(fichaDoPerfil(perfil, ivaDaFolha))), [perfil, ivaDaFolha]);
   const envio = useMemo(() => ficha && prepararEnvio(folha, l, ficha, opcoes), [folha, l, ficha, opcoes]);
   const problemas = useMemo(() => (temDias(folha) ? problemasDosDias(folha.dias, false, i18n.getFixedT(lang)) : [t("enviar.sem_dias")]), [folha, lang, t]);
   const avisos = useMemo(() => avisosDaFolha(folha, l.producao), [folha, l]);
+  const porPreencher = useMemo(() => diasPorPreencher(folha, l.producao), [folha, l]);
+  // As frases do modelo já saem com as horas do acordo; estas foram escritas à mão
+  const outrasHoras = useMemo(() => frasesDiferentes(folhaComAcordo(folha, l.producao.regras), l.producao.regras), [folha, l]);
 
   const ultima = l.versoes[l.versoes.length - 1];
   const proxima = (ultima?.versao ?? 0) + 1;
@@ -277,6 +284,23 @@ function Enviar({ dados, reler, aoEnviar }: { dados: Dados; reler: () => Promise
             </Text>
           )}
           {avisos.zero && <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20 }}>{t(avisos.zero === "salario" ? "enviar.salario_zero" : "enviar.total_zero")}</Text>}
+          <View style={{ marginTop: 8 }}>
+            <Botao titulo={t("enviar.abrir_folha")} tipo="contorno" icone="create-outline" pequeno onPress={abrirFolha} />
+          </View>
+        </Aviso>
+      )}
+      {porPreencher.length > 0 && (
+        <Aviso
+          icone="calendar-outline"
+          titulo={t(porPreencher.length === 1 ? "enviar.por_preencher_um" : "enviar.por_preencher_varios", { n: porPreencher.length })}
+          texto={t("enviar.por_preencher", { dias: porPreencher.map((d) => fmtDiaMes(d, lang)).join(", ") })}
+          style={{ marginTop: 18 }}
+        />
+      )}
+      {outrasHoras.length > 0 && (
+        <Aviso tom="alerta" icone="time-outline" titulo={t("enviar.condicoes_titulo")} style={{ marginTop: 18 }}>
+          {outrasHoras.map((s) => <Text key={s} style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, fontWeight: "700" }}>«{s}»</Text>)}
+          <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20 }}>{t("enviar.condicoes", { heA: regras.heA, heB: regras.heB, descanso: numero(regras.descanso, lang) })}</Text>
           <View style={{ marginTop: 8 }}>
             <Botao titulo={t("enviar.abrir_folha")} tipo="contorno" icone="create-outline" pequeno onPress={abrirFolha} />
           </View>

@@ -14,6 +14,7 @@ import { compararRecibo, reciboDeOutraVersao, type DiferencaRecibo } from "../fa
 import { escolherPdf } from "../ficheiros";
 import type { FicheiroLocal } from "../repo";
 import type { Documento, Ligacao, Recibo as ReciboEnviado, TotaisEnvio } from "../tipos";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { Aviso, Botao, Campo, Cartao, COR, dinheiro, Fila, Linha, RotuloSecao } from "../ui/pecas";
 import { Texto, VerDocumento } from "./comum";
 import { lerRecibo, lerValor } from "./valores";
@@ -103,7 +104,7 @@ function FormularioRecibo({ ligacao: l, totais, cancelar, aoEnviar }: { ligacao:
 
   const enviar = async () => {
     setTentou(true);
-    if (!pdf || !lido) return;
+    if (!pdf || !lido) return irAoPrimeiroErro();
     await acao.correr(async () => {
       let doc: Documento | null = null;
       let nova: Ligacao;

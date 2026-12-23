@@ -143,6 +143,20 @@ describe("os exemplos são coerentes", () => {
     }
   });
 
+  it("a lista diz quantos recibos não batem com a folha, e leva o acordo", async () => {
+    // Só o da Rita, no Banco Horizonte: esqueceu-se da retenção
+    const lista = await repoMemoria.lista();
+    expect(Object.fromEntries(lista.map((r) => [r.id, r.recibosPorConfirmar]))).toEqual({ "telecom-atlantico": 0, "doce-lua": 0, "banco-horizonte": 1, "cafe-aurora": 0 });
+    expect(lista.find((r) => r.id === "telecom-atlantico")!.regras).toEqual({ heA: 11, heB: 17, descanso: 11 });
+  });
+
+  it("as taxas da folha do Miguel dizem as mesmas ajudas que os dias", async () => {
+    // Refeição 15 € nos quatro dias; viatura 25 € em três (a de dia 26 é 0)
+    const { folha } = await repoMemoria.envio("dl-img-2", null);
+    expect(folha.tabela.ajudas).toMatchObject({ refeicao: 15, viatura: 25 });
+    expect(folha.dias.map((d) => [d.ajRefeicao, d.ajViatura])).toEqual([[15, 25], [15, 25], [15, 25], [15, 0]]);
+  });
+
   it("códigos todos diferentes, de 6 letras que não se confundem", () => {
     const cods = producoesExemplo().flatMap((p) => p.departamentos.flatMap((d) => d.lugares.map((l) => l.codigo!)));
     expect(new Set(cods).size).toBe(cods.length);

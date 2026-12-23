@@ -13,6 +13,7 @@ import { useLeitura, useProducao } from "../../src/producao/contexto";
 import { fmtPeriodo } from "../../src/producao/datas";
 import { folhaFechada } from "../../src/producao/estados";
 import { folhaRecebidaHtml } from "../../src/producao/produtora/folhaRecebidaHtml";
+import { DiasPorPreencher } from "../../src/producao/tecnico/DiasPorPreencher";
 import { FaixaProducao } from "../../src/producao/tecnico/FaixaProducao";
 import type { Envio } from "../../src/producao/tipos";
 import { Aviso, Botao, Cabecalho, Carregar, Cartao, EstadoChip, ir, LinkTexto, Pagina, RotuloSecao, useToast } from "../../src/producao/ui/pecas";
@@ -139,10 +140,19 @@ function Folha({ id }: { id: string }) {
             />
             <View style={{ borderWidth: 1, borderColor: COLORS.border, borderRadius: 12, overflow: "hidden" }}>
               <FaixaProducao folha={folha} ligacao={ligacao} cancelada={cancelada} />
+              <DiasPorPreencher
+                folha={folha}
+                ligacao={ligacao}
+                descricao="Filmagem"
+                mudarFolha={async (mudar) => {
+                  await local.gravarFolha(mudar(folha));
+                  await leitura.recarregar();
+                }}
+              />
               <FolhaSoParaVer folha={folha} altura={Math.max(420, height - 330)} />
             </View>
             <Text style={{ fontSize: 13, color: COLORS.sub, lineHeight: 19, marginTop: 10 }}>
-              Na app, a folha escreve-se aqui mesmo: horas, ajudas e valores. Na maquete é só para ver.
+              Na app, a folha escreve-se aqui mesmo: horas, ajudas e valores. Na maquete só se preenchem os dias que faltam.
             </Text>
           </>
         )}

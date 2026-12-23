@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fichaTeste } from "./exemplosDeTeste";
-import { avisosDaFicha, faltasNaFicha, fichaCompleta, fichaDoPerfil, fmtIban, fmtNif, ibanValido, nifValido } from "./ficha";
+import { avisosDaFicha, faltasNaFicha, fichaCompleta, fichaDoPerfil, fmtIban, fmtNif, ibanValido, nifErrado, nifValido } from "./ficha";
 
 describe("a ficha vem do perfil", () => {
   it("usa o NIF e o IBAN que o perfil já tem, e as respostas da ficha", () => {
@@ -65,6 +65,12 @@ describe("IBAN", () => {
     expect(ibanValido("PT50 0002 0123 1234 5678 9015")).toBe(false);
     expect(ibanValido("")).toBe(false);
   });
+});
+
+it("um NIF português com o algarismo de controlo errado recusa-se; os de outros países não", () => {
+  // 200000001: 2×9 = 18, 18 mod 11 = 7, 11 − 7 = 4 → o último tinha de ser 4
+  for (const n of ["200000001", "200 000 001", "PT200000001", "123456788"]) expect(nifErrado(n)).toBe(true);
+  for (const n of ["200000004", "PT 500 000 000", "", null, "ES12345678Z", "FR200000001", "12345678", "1234567890"]) expect(nifErrado(n)).toBe(false);
 });
 
 it("um NIF ou um IBAN que parecem enganos avisam, mas não travam", () => {

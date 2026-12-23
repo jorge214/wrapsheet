@@ -9,10 +9,11 @@ import { View } from "react-native";
 import type { Profile } from "../../storage/profile";
 import { useIsWide } from "../../ui/useBreakpoint";
 import { useAcao, useProducao } from "../contexto";
-import { avisosDaFicha, faltasNaFicha, fmtIban, fmtNif, type CampoFicha } from "../ficha";
+import { avisosDaFicha, faltasNaFicha, fmtIban, fmtNif, nifErrado, type CampoFicha } from "../ficha";
 import { REGRAS_FISCAIS } from "../fiscal";
 import type { FichaFaturacao } from "../tipos";
 import { Aviso, Botao, Campo, Escolhas, Fila, ForaDaFila, Linha, SimNao } from "../ui/pecas";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { NotaCampo, numero, percentagem, Texto } from "./comum";
 import { fichaInicial } from "./fichaInicial";
 import { lerPercentagem } from "./valores";
@@ -53,15 +54,18 @@ export function FormularioFicha({ perfil, perfis, aoGuardar, cancelar }: {
   const ficha: Partial<FichaFaturacao> = { nomeFiscal, nif, morada, iban, isento53, dispensaRetencao, taxaRetencao };
   const faltas = faltasNaFicha(ficha);
   const avisos = avisosDaFicha(ficha);
-  const erro = (c: CampoFicha) => (tentou && faltas.includes(c) ? t(`ficha.falta_${c}`) : null);
+  /** Um NIF português errado não se guarda; os outros enganos só se avisam */
+  const nifMau = nifErrado(nif);
+  const erro = (c: CampoFicha) =>
+    tentou && faltas.includes(c) ? t(`ficha.falta_${c}`) : c === "nif" && nifMau && (tentou || vistos.includes(c)) ? t("ficha.nif_errado") : null;
   const aviso = (c: "nif" | "iban") =>
-    avisos.includes(c) && vistos.includes(c) && !faltas.includes(c) ? <NotaCampo texto={t(`ficha.aviso_${c}`)} /> : null;
+    avisos.includes(c) && vistos.includes(c) && !faltas.includes(c) && !erro(c) ? <NotaCampo texto={t(`ficha.aviso_${c}`)} /> : null;
   const aMexer = (c: "nif" | "iban", mudar: (v: string) => void) => (v: string) => { mudar(v); setVistos((x) => x.filter((y) => y !== c)); };
   const visto = (c: "nif" | "iban") => () => setVistos((x) => [...x, c]);
 
   const guardar = async () => {
     setTentou(true);
-    if (faltas.length) return;
+    if (faltas.length || nifMau) return irAoPrimeiroErro();
     let gravado: Profile | undefined;
     const ok = await acao.correr(async () => {
       gravado = await local.gravarNoPerfil(perfil.id, {
@@ -105,7 +109,7 @@ export function FormularioFicha({ perfil, perfis, aoGuardar, cancelar }: {
           )}
         </View>
       )}
-      {tentou && faltas.length > 0 && <Aviso tom="alerta" texto={t("ficha.falta_resumo")} />}
+      {tentou && (faltas.length > 0 || nifMau) && <Aviso tom="alerta" texto={t("ficha.falta_resumo")} />}
       {!!acao.erro && <Aviso tom="erro" texto={acao.erro} />}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {cancelar && <Botao titulo={t("comum.cancelar")} tipo="contorno" onPress={cancelar} />}

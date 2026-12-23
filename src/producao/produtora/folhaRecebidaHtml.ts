@@ -19,6 +19,7 @@ import nl from "../../i18n/nl.json";
 import pl from "../../i18n/pl.json";
 import ptBR from "../../i18n/pt-BR.json";
 import pt from "../../i18n/pt.json";
+import { caixasComAcordo } from "../condicoesAcordo";
 import { folhaSegura } from "../folhaSegura";
 import type { Envio } from "../tipos";
 
@@ -62,7 +63,7 @@ export function folhaRecebidaHtml(e: Envio): { pdf: string; ecra: string } {
   const pdf = buildPdfHtml(
     f.perfil, f.projeto, f.dias, c.calc, c.totais, f.tabela as PdfTabela, f.notas,
     idioma, f.regiao?.toLowerCase() ?? "pt", f.moeda ?? "EUR", avisoFiscal(idioma), f.condicoes,
-    { fiscal: f.fiscal, condTitulo: f.condTitulo, condBoxes: f.condBoxes, semMarca: f.semMarca, emitidoEm: e.enviadoEm }
+    { fiscal: f.fiscal, condTitulo: f.condTitulo, condBoxes: caixasComAcordo(f, e.regras), semMarca: f.semMarca, emitidoEm: e.enviadoEm }
   );
   return { pdf, ecra: pdf.replace("</body>", () => `${AJUSTE}</body>`) };
 }

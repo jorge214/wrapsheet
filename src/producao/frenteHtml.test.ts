@@ -71,9 +71,15 @@ describe("Doce Lua — Natal", () => {
 
   it("orçado e real, por departamento e no fim", async () => {
     const ps = paginas(frenteHtml(await ver("doce-lua"), EM)).map(texto);
-    expect(ps[0]).toContain("Orçado 3.500,00 € Real (sem IVA) 3.685,00 € Desvio +185,00 € (+5,3 %) acima do orçado");
+    // Falta a folha da Ana: já acima do orçado, o desvio é certo e di-lo
+    expect(ps[0]).toContain("Orçado 3.500,00 € Real (sem IVA) 3.685,00 € Desvio +185,00 € (+5,3 %) acima do orçado, e ainda falta 1 folha");
+    // Arte: faltam a do Tiago (devolvida) e a da Inês. Desde 23/12/2026 (pedido do
+    // Jorge) não se mostra um desvio abaixo do orçado enquanto faltam folhas.
+    expect(ps[1]).toContain("Orçado 3.200,00 € Real (sem IVA) 1.997,73 € Desvio parcial faltam 2 folhas");
     expect(ps[2]).not.toContain("Orçado"); // o Som não tem orçamento
-    expect(ps[3]).toContain("Arte 2 de 3 1.997,73 € 459,48 € 459,48 € 1.997,73 € 84,50 € 2.082,23 € 3.200,00 € -1.202,27 € (-37,6 %) 760,00 €");
+    expect(ps[3]).toContain("Arte 2 de 3 1.997,73 € 459,48 € 459,48 € 1.997,73 € 84,50 € 2.082,23 € 3.200,00 € parcial, faltam 2 760,00 €");
+    // Total com orçamento: a da Ana, a do Tiago e a da Inês (a da Marta é do Som)
+    expect(ps[3]).toContain("Orçado 6.700,00 € Real (sem IVA) 5.682,73 € Desvio parcial faltam 3 folhas");
     expect(ps[3]).toContain("O orçado e o desvio só contam os departamentos com orçamento: custo real de 5.682,73 €.");
   });
 

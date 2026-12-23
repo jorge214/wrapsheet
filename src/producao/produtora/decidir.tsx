@@ -13,6 +13,7 @@ import type { Acao } from "../estados";
 import { fmtIban } from "../ficha";
 import type { EstadoLugar, Lugar } from "../tipos";
 import { Aviso, Botao, BotaoCopiar, Campo, CampoData, Cartao, COR, dinheiro, Janela, Linha, LinkTexto } from "../ui/pecas";
+import { AvisoRecibo, reciboPorConfirmar } from "./avisoRecibo";
 import { P } from "./comum";
 
 const TITULO: Record<EstadoLugar, string> = {
@@ -80,6 +81,10 @@ export function Decidir({ l, acoes, fechadaEm, transferir, recarregar, avisar }:
         {!!fechadaEm && <P fraco>A produção está fechada, por isso aqui já não se muda nada.</P>}
       </View>
       {!!l.nota && <Aviso tom="alerta" titulo="A tua nota" texto={l.nota} icone="chatbubble-outline" />}
+      {/* Os números estão em baixo, em «Recibo», e na janela de pagar */}
+      {reciboPorConfirmar(l) && (
+        <Aviso tom="alerta" texto={`O recibo do técnico não bate com a folha.${l.estado === "aprovada" ? " Vê a diferença antes de pagares." : ""}`} />
+      )}
       {acoes.length > 0 && (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
@@ -158,7 +163,7 @@ function JanelaPagar({ l, transferir, ocupado, erro, onFechar, confirmar }: Base
       botoes={
         <>
           <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
-          <Botao titulo="Marcar como paga" icone="cash-outline" ocupado={ocupado} desativado={!data || futuro} onPress={() => confirmar(data, ref.trim())} />
+          <Botao titulo={reciboPorConfirmar(l) ? "Marcar como paga mesmo assim" : "Marcar como paga"} icone="cash-outline" ocupado={ocupado} desativado={!data || futuro} onPress={() => confirmar(data, ref.trim())} />
         </>
       }
     >
@@ -172,7 +177,7 @@ function JanelaPagar({ l, transferir, ocupado, erro, onFechar, confirmar }: Base
           </View>
         )}
       </View>
-      {!l.recibo && <Aviso tom="alerta" texto="O técnico ainda não enviou o recibo." />}
+      {l.recibo ? <AvisoRecibo l={l} /> : <Aviso tom="alerta" texto="O técnico ainda não enviou o recibo." />}
       <CampoData rotulo="Data do pagamento" valor={data} mudar={setData} max={hojeIso()} erro={futuro ? "A data não pode ser no futuro." : undefined} />
       <Campo rotulo="Referência (opcional)" valor={ref} mudar={setRef} exemplo="Ex.: Transferência 118" maximo={80} />
     </Janela>

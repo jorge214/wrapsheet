@@ -30,6 +30,7 @@ export function CamposDados({ form: f, mudar, erros, trancado, foco }: Props) {
           rotulo="NIF da produtora"
           valor={f.nif}
           mudar={(nif) => mudar({ nif })}
+          erro={erros.nif}
           maximo={30}
           desativado={trancado}
           ajuda={nifEstranho ? "Este NIF não parece certo. Confirma os algarismos." : "Vai em todas as folhas."}

@@ -15,6 +15,7 @@ import { fmtData, fmtDataHora, fmtDiaDe, fmtPeriodo } from "../datas";
 import { folhaFechada, foraDoTotal } from "../estados";
 import { frenteDaProducao, nomeDoLugar, todosLugares, type FrenteDepartamento, type FrenteProducao, type LinhaFrente } from "../frente";
 import { lugaresEmFalta } from "../lembrete";
+import { aceitePorOutra } from "../nomes";
 import { linhasAcordo } from "../regras";
 import { dataDeApagar } from "../retencao";
 import type { Departamento, EstadoLugar, Lugar, Producao } from "../tipos";
@@ -99,10 +100,10 @@ function PaginaProducao({ p, recarregar }: { p: Producao; recarregar: () => Prom
         {t.comFolha > 0 && <CustoEquipa totais={t} />}
         {frente.orcado && t.comFolha > 0 && (
           <Cartao>
-            <OrcadoRealLinha o={frente.orcado} nota={frente.orcadoParcial ? "Só conta os departamentos com orçamento." : undefined} />
+            <OrcadoRealLinha o={frente.orcado} faltam={frente.faltam} nota={frente.orcadoParcial ? "Só conta os departamentos com orçamento." : undefined} />
           </Cartao>
         )}
-        <Atencao p={p} frente={frente} lembrar={falta.length > 0 && !soConvites && !fechada ? () => setAberta({ tipo: "lembrar" }) : undefined} />
+        <Atencao p={p} frente={frente} abrirConvite={(lugarId) => setAberta({ tipo: "convite", lugarId })} lembrar={falta.length > 0 && !soConvites && !fechada ? () => setAberta({ tipo: "lembrar" }) : undefined} />
       </View>
 
       <RotuloSecao texto="Acordo desta produção" />
@@ -166,7 +167,7 @@ function AvisoFechada({ p, recarregar }: { p: Producao; recarregar: () => Promis
 type Pedido = { chave: string; icone: NomeIcone; cor: string; titulo: string; texto?: string; linhas: LinhaFrente[] };
 
 /** O que a produtora tem de resolver, cada coisa com as folhas a que diz respeito. */
-function Atencao({ p, frente, lembrar }: { p: Producao; frente: FrenteProducao; lembrar?: () => void }) {
+function Atencao({ p, frente, lembrar, abrirConvite }: { p: Producao; frente: FrenteProducao; lembrar?: () => void; abrirConvite: (lugarId: string) => void }) {
   const { COLORS } = useTheme();
   const { rotas } = useProducao();
   const largo = useIsWide();
@@ -179,7 +180,8 @@ function Atencao({ p, frente, lembrar }: { p: Producao; frente: FrenteProducao; 
     return !!lugar.recibo && folhaFechada(l.estado) && !!l.valores && situacaoRecibo(lugar, l.valores) !== "Bate certo";
   });
   const enviadas = com("enviada"), devolvidas = com("devolvida"), aprovadas = com("aprovada");
-  const falta = lugaresEmFalta(p);
+  // As devolvidas têm a sua linha em cima
+  const falta = lugaresEmFalta(p).filter((x) => x.lugar.estado !== "devolvida");
   const pedidos: Pedido[] = [
     { chave: "aprovar", icone: "paper-plane-outline", cor: COLORS.text, titulo: `${quantos(enviadas.length, "folha", "folhas")} à espera de aprovação`, linhas: enviadas },
     { chave: "recibos", icone: "alert-circle-outline", cor: COR.ambar, titulo: `${quantos(recibos.length, "recibo que não bate", "recibos que não batem")} com a folha`, linhas: recibos },
@@ -187,7 +189,12 @@ function Atencao({ p, frente, lembrar }: { p: Producao; frente: FrenteProducao; 
     { chave: "corrigir", icone: "return-down-back", cor: COR.ambar, titulo: `${quantos(devolvidas.length, "folha", "folhas")} por corrigir`, texto: "À espera do técnico. Fora dos totais até ele enviar outra vez.", linhas: devolvidas },
   ];
   const ha = pedidos.filter((x) => x.linhas.length);
-  if (!ha.length && !lembrar) return null;
+  const semFolha = !!lembrar && falta.length > 0;
+  const trocados = [...lugares.values()].flatMap((l) => {
+    const quem = aceitePorOutra(l);
+    return quem ? [{ l, quem }] : [];
+  });
+  if (!ha.length && !semFolha && !trocados.length) return null;
   const separador = { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14 };
   // No computador, o que é à esquerda e quem é à direita; no telemóvel, por baixo
   const fila = (chave: string, i: number, icone: NomeIcone, cor: string, titulo: string, texto: string | undefined, conteudo: React.ReactNode) => (
@@ -204,11 +211,14 @@ function Atencao({ p, frente, lembrar }: { p: Producao; frente: FrenteProducao; 
   );
   return (
     <Cartao style={{ gap: 14 }}>
-      {ha.map((x, i) =>
+      {trocados.length > 0 &&
+        fila("trocados", 0, "person-outline", COR.ambar, `${quantos(trocados.length, "convite aceite", "convites aceites")} por outra pessoa`, "Se está certo, muda o nome no convite. Se não, troca a pessoa.",
+          trocados.map(({ l, quem }) => <Pilula key={l.id} texto={`${quem}, no lugar de ${l.nome}`} onPress={() => abrirConvite(l.id)} />))}
+      {ha.map((x, n) => ({ x, i: n + (trocados.length ? 1 : 0) })).map(({ x, i }) =>
         fila(x.chave, i, x.icone, x.cor, x.titulo, x.texto, x.linhas.map((l) => <Pilula key={l.lugarId} texto={l.nome} onPress={() => ir(rotas.folha(p.id, l.lugarId))} />))
       )}
-      {!!lembrar &&
-        fila("falta", ha.length, "time-outline", COLORS.sub, falta.length === 1 ? "Falta 1 folha" : `Faltam ${falta.length} folhas`, undefined, (
+      {semFolha &&
+        fila("falta", ha.length + (trocados.length ? 1 : 0), "time-outline", COLORS.sub, falta.length === 1 ? "Falta 1 folha" : `Faltam ${falta.length} folhas`, undefined, (
           <>
             <P fraco style={{ flexShrink: 1 }}>{falta.map((x) => nomeDoLugar(x.lugar, x.indice) + (x.lugar.estado === "aceite" ? " (já aceitou)" : "")).join(", ")}</P>
             <View><LinkTexto texto="Lembrar" onPress={lembrar} /></View>
@@ -253,7 +263,7 @@ function CartaoDepartamento({ p, d, bloco, fechada, abrir }: { p: Producao; d: D
           {t.comFolha > 0 && <LinkTexto tamanho={13} texto="Folha da frente" onPress={() => ir(rotas.frente(p.id, d.id))} />}
         </View>
       </View>
-      {bloco.orcado && (t.contadas ? <OrcadoRealLinha compacto o={bloco.orcado} style={{ marginTop: 10 }} /> : <P fraco style={{ marginTop: 4 }}>Orçado: {dinheiro(bloco.orcado.orcado)}</P>)}
+      {bloco.orcado && (t.contadas ? <OrcadoRealLinha compacto o={bloco.orcado} faltam={bloco.faltam} style={{ marginTop: 10 }} /> : <P fraco style={{ marginTop: 4 }}>Orçado: {dinheiro(bloco.orcado.orcado)}</P>)}
       <View style={{ marginTop: 10 }}>
         {d.lugares.map((l, i) => (
           <LinhaLugar key={l.id} l={l} linha={bloco.linhas[i]} abrirFolha={() => ir(rotas.folha(p.id, l.id))} convite={fechada ? undefined : () => abrir({ tipo: "convite", lugarId: l.id })} />

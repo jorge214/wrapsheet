@@ -21,6 +21,7 @@ import { chaveNome, DEPARTAMENTOS_SUGERIDOS, departamentoComNome, equipaHabitual
 import { dataDeApagar, PRAZO_DADOS_MESES } from "../retencao";
 import type { Departamento, Producao } from "../tipos";
 import { Aviso, Botao, BotaoCopiar, BotaoJuntar, Campo, Contador, EstadoChip, Janela, LinkTexto, RotuloSecao } from "../ui/pecas";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { P, quantos } from "./comum";
 import { CamposAcordo, CamposDados } from "./dados";
 import { comLugares, comPessoa, errosDoDepartamento, formDe, lerDados, lugarVazio, oQueSeMudou, type LugarForm } from "./formulario";
@@ -237,6 +238,9 @@ export function JanelaLembrar({ p, onFechar }: Omit<Base, "recarregar">) {
         </ScrollView>
       </View>
       <RotuloSecao texto="Ou a cada pessoa" />
+      {falta.some((x) => x.lugar.estado === "devolvida") && (
+        <P fraco>A tua nota numa folha devolvida só vai na mensagem à própria pessoa. No grupo diz-se apenas que falta enviar a folha.</P>
+      )}
       {falta.map((x) => <PessoaEmFalta key={x.lugar.id} x={x} mensagem={mensagemPara(p, x, rotas.linkConvite)} />)}
     </Janela>
   );
@@ -248,7 +252,7 @@ function PessoaEmFalta({ x, mensagem }: { x: LugarEmFalta; mensagem: string }) {
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 10 }}>
       <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 180 }}>
         <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "800" }}>{nomeDoLugar(x.lugar, x.indice)}</Text>
-        <Text style={{ color: COLORS.sub, fontSize: 13 }}>{x.departamento.nome} · {x.lugar.estado === "aceite" ? "falta enviar a folha" : "falta aceitar o convite"}</Text>
+        <Text style={{ color: COLORS.sub, fontSize: 13 }}>{x.departamento.nome} · {x.lugar.estado === "devolvida" ? "falta corrigir a folha" : x.lugar.estado === "aceite" ? "falta enviar a folha" : "falta aceitar o convite"}</Text>
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <BotaoCopiar texto={mensagem} />
@@ -308,7 +312,7 @@ export function JanelaJuntar({ p, dep, onFechar, recarregar }: Base & { dep?: De
   const n = lugares.length;
   const juntar = () => {
     setTentou(true);
-    if (Object.keys(erros).length) return;
+    if (Object.keys(erros).length) return irAoPrimeiroErro();
     void acao.correr(async () => {
       const r = await repo.juntarLugares(p.id, dep ? { departamentoId: dep.id } : { nome: nome.trim(), orcamento: lerEuros(orcamento) }, lugares);
       await recarregar();
@@ -388,7 +392,7 @@ export function JanelaEditar({ p, onFechar, recarregar }: Base) {
   const { repo } = useProducao();
   const acao = useAcao();
   const [form, setForm] = useState(() => formDe(p));
-  const { dados, erros } = lerDados(form);
+  const { dados, erros } = lerDados(form, p.nif);
   // A base de dados recusa o mesmo (producao_editar, em 0011)
   const trancado = todosLugares(p).some(({ lugar: l }) => temFolha(l.estado) && l.estado !== "devolvida");
   const guardar = async () => {

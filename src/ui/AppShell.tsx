@@ -77,6 +77,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Links de email e de outras pessoas (faturar, a produção…): sem sessão vão
   // direitos ao login, e depois de entrar voltam aqui.
   const isLigacaoProducao = /^\/(enviar|faturar|faturacao|producoes)(\/|$)/.test(pathname);
+  // A área da produtora (só web) tem a sua própria entrada para quem não tem
+  // sessão, com «Criar conta» e «Entrar» (app/producoes/_layout.tsx).
+  const isEntradaProdutora = Platform.OS === "web" && !session && /^\/producoes(\/|$)/.test(pathname);
 
   // Primeira abertura: slides de introdução antes do login. Relê a flag a cada
   // navegação (depois do "Começar" fica true e não volta a aparecer). Os ecrãs
@@ -93,6 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     isAuthScreen ||
     isMaquete ||
     isConvite ||
+    isEntradaProdutora ||
     pathname === "/" ||
     pathname === "/onboarding" ||
     pathname === "/privacy" ||
@@ -183,14 +187,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // folha abria e fechava logo ao forçar landscape).
   return (
     <View style={[styles.root, Platform.OS === "web" ? { height } : { flex: 1 }]}>
-      {isWide && !isAuthScreen && !isMaquete && !(isConvite && !session) && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
+      {isWide && !isAuthScreen && !isMaquete && !(isConvite && !session) && !isEntradaProdutora && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
       <View ref={conteudoRef} style={styles.content} {...escondidoDosLeitores(peVisivel)}>
         <View style={isWide ? innerStyle : styles.contentInnerWide}>
           {children}
         </View>
       </View>
       {/* Convite para instalar a app (web, fora dos ecrãs de auth) */}
-      {Platform.OS === "web" && !isAuthScreen && !isMaquete && !isConvite && <InstallPrompt />}
+      {Platform.OS === "web" && !isAuthScreen && !isMaquete && !isConvite && !isEntradaProdutora && <InstallPrompt />}
       {/* Contas novas: três perguntas e a primeira folha criada (por cima de
           qualquer ecrã; quem decide quando é o SyncProvider) */}
       <PrimeiraEntrada visible={peVisivel} onClose={fecharPrimeiraEntrada} />

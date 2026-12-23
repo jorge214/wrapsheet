@@ -79,7 +79,7 @@ export function diaExemplo(s: DiaSpec): Dia {
 
 /** Dia base de 11 h, HE A da 12.ª hora, HE B da 19.ª, recuperação abaixo de 10 h
  *  de descanso, ×1,5 / ×2 / ×3. */
-export const tabelaExemplo = (salarioDia: number): Tabela => ({
+export const tabelaExemplo = (salarioDia: number, ajudas: Partial<Tabela["ajudas"]> = {}): Tabela => ({
   salarioDia,
   H_dia: 11,
   limiar_A: 11,
@@ -89,7 +89,15 @@ export const tabelaExemplo = (salarioDia: number): Tabela => ({
   multHEA: 1.5,
   multHEB: 2,
   multHR: 3,
-  ajudas: { refeicao: 0, viatura: 0, material: 0, telefone: 0, perDiem: 0 },
+  ajudas: { refeicao: 0, viatura: 0, material: 0, telefone: 0, perDiem: 0, ...ajudas },
+});
+
+/** As ajudas combinadas por dia, para as taxas da folha dizerem o mesmo que os
+ *  dias. Não mexe nas contas: cada dia já leva o seu valor, mesmo quando é 0. O
+ *  material e o telefone são despesas de um dia só, não uma taxa. */
+const ajudasDosDias = (dias: Dia[]) => ({
+  refeicao: Math.max(0, ...dias.map((d) => d.ajRefeicao ?? 0)),
+  viatura: Math.max(0, ...dias.map((d) => d.ajViatura ?? 0)),
 });
 
 type DadosProd = Pick<Producao, "nome" | "produtora" | "nif" | "inicio" | "fim">;
@@ -101,7 +109,7 @@ export function folhaExemplo(id: string, prod: DadosProd, departamento: string, 
     profileId,
     perfil: { nome: p.nome, email: p.email, telefone: p.telefone, departamento, funcao: p.funcao, nif: p.nif, iban: p.iban },
     projeto: { titulo: "", filme: prod.nome, produtora: prod.produtora, nifProdutora: prod.nif, semana: fmtPeriodo(prod.inicio, prod.fim), ...mesDaProducao(prod.inicio) },
-    tabela: tabelaExemplo(salarioDia) as ProjectState["tabela"],
+    tabela: tabelaExemplo(salarioDia, ajudasDosDias(dias)) as ProjectState["tabela"],
     fiscal: fiscalDaFicha(f),
     dias: dias as ProjectState["dias"],
     notas: "",

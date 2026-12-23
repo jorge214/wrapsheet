@@ -2,7 +2,9 @@
 //
 // A tabela da folha da frente: uma linha por técnico, com o subtotal de cada
 // departamento. É larga de propósito (são as colunas da folha de papel): quando
-// não cabe, desliza dentro da caixa, com o nome sempre à vista.
+// não cabe, desliza dentro da caixa. Ficam sempre à vista o nome, à esquerda, e
+// à direita o valor a transferir e o estado (no telemóvel não há largura para os
+// três: o estado passa para baixo do nome).
 import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 
@@ -16,7 +18,8 @@ import { quantos } from "./comum";
 type Campo = Exclude<keyof LinhaValores, "honorarios" | "ivaPct" | "retencaoPct">;
 type Coluna = { k: Campo; titulo: string; /** O que o título precisa */ min: number; forte?: boolean; seHouver?: boolean };
 
-/** A ordem é a da folha em papel. `seHouver` = só aparece com algum valor. */
+/** A ordem é a da folha em papel. `seHouver` = só aparece com algum valor. "A
+ *  transferir" aparece sempre: é o que a produtora paga. */
 const COLUNAS: Coluna[] = [
   { k: "salarioDia", titulo: "Salário/dia", min: 70 },
   { k: "dias", titulo: "Dias", min: 36 },
@@ -35,7 +38,7 @@ const COLUNAS: Coluna[] = [
   { k: "retencao", titulo: "IRS", min: 64, forte: true },
   { k: "liquido", titulo: "Líquido", min: 60, forte: true },
   { k: "reembolsos", titulo: "Reembolsos", min: 76, seHouver: true },
-  { k: "transferir", titulo: "A transferir", min: 74, seHouver: true },
+  { k: "transferir", titulo: "A transferir", min: 74, forte: true },
 ];
 const FUNCAO = 102;
 const ESTADO = 112;
@@ -54,24 +57,35 @@ export function TabelaFrente({ blocos, total, abrir }: { blocos: Pick<FrenteDepa
   const [caixa, setCaixa] = useState(0);
   const linhas = blocos.flatMap((b) => b.linhas);
   const tem = (k: Campo) => linhas.some((l) => !!l.valores?.[k]);
-  // "A transferir" só diz alguma coisa de novo quando há reembolsos
   const todos = [...linhas.map((l) => l.valores), ...blocos.map((b) => b.totais), total];
-  const colunas = COLUNAS.filter((c) => !c.seHouver || tem(c.k === "transferir" ? "reembolsos" : c.k)).map((c) => ({
+  const medidas = COLUNAS.filter((c) => !c.seHouver || tem(c.k)).map((c) => ({
     ...c,
     w: Math.ceil(Math.max(c.min, ...todos.map((v) => (v && c.k in v ? escrever(c.k, (v as LinhaValores)[c.k]).length * POR_LETRA + MARGEM : 0)))),
   }));
+  const colunas = medidas.filter((c) => c.k !== "transferir");
+  const transferir = medidas.find((c) => c.k === "transferir")!;
+  const wEstado = largo ? ESTADO : 0;
   const nome = largo ? 140 : 124;
-  const minimo = nome + FUNCAO + ESTADO + colunas.reduce((s, c) => s + c.w, 0);
+  const minimo = nome + FUNCAO + wEstado + medidas.reduce((s, c) => s + c.w, 0);
   const largura = Math.max(minimo, caixa);
   // O que sobra vai para o nome e para a função
   const sobra = largura - minimo;
   const wNome = nome + Math.round(sobra / 2), wFuncao = FUNCAO + sobra - Math.round(sobra / 2);
 
   const fixo = (fundo: string): ViewStyle => ({ position: "sticky" as any, left: 0, zIndex: 1, width: wNome, backgroundColor: fundo, paddingLeft: 12, paddingRight: 6, justifyContent: "center" });
-  const numeros = (texto: (c: Coluna) => React.ReactNode, alt = false) =>
-    colunas.map((c) => (
-      <View key={c.k} style={{ width: c.w, paddingHorizontal: 4, justifyContent: alt ? "flex-end" : "center", alignItems: "flex-end" }}>{texto(c)}</View>
-    ));
+  const celulaNumero = (c: Coluna & { w: number }, texto: (c: Coluna) => React.ReactNode, alt: boolean) => (
+    <View key={c.k} style={{ width: c.w, paddingHorizontal: 4, justifyContent: alt ? "flex-end" : "center", alignItems: "flex-end" }}>{texto(c)}</View>
+  );
+  /** As colunas que deslizam e, presas à direita, "A transferir" e o estado */
+  const numeros = (fundo: string, texto: (c: Coluna) => React.ReactNode, estado: React.ReactNode, alt = false) => (
+    <>
+      {colunas.map((c) => celulaNumero(c, texto, alt))}
+      <View style={{ position: "sticky" as any, right: 0, zIndex: 1, flexDirection: "row", backgroundColor: fundo, borderLeftWidth: 1, borderLeftColor: COLORS.border }}>
+        {celulaNumero({ ...transferir, w: transferir.w - 1 }, texto, alt)}
+        {largo && <View style={{ width: ESTADO, paddingLeft: 10, paddingRight: 6, justifyContent: alt ? "flex-end" : "center", gap: 2 }}>{estado}</View>}
+      </View>
+    </>
+  );
   const valor = (texto: string, o: { forte?: boolean; cor?: string } = {}) => (
     <Text numberOfLines={1} style={{ color: o.cor ?? COLORS.text, fontSize: 12, fontWeight: o.forte ? "800" : "400", fontVariant: ["tabular-nums"] }}>{texto}</Text>
   );
@@ -94,6 +108,12 @@ export function TabelaFrente({ blocos, total, abrir }: { blocos: Pick<FrenteDepa
   };
 
   const linha = (l: LinhaFrente) => {
+    const estado = (
+      <>
+        <EstadoChip estado={l.estado} semIcone={!largo} />
+        {l.versao != null && miudo(`v${l.versao}${l.conviteFechado ? " · convite cancelado" : ""}`)}
+      </>
+    );
     const conteudo = (fundo: string) => (
       <>
         <View style={[fixo(fundo), { flexDirection: "row", gap: 6, justifyContent: "flex-start", alignItems: "center" }]}>
@@ -101,16 +121,13 @@ export function TabelaFrente({ blocos, total, abrir }: { blocos: Pick<FrenteDepa
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={2} style={{ color: COLORS.text, fontSize: 13, lineHeight: 17, fontWeight: "800" }}>{l.nome}</Text>
             {l.naoConfere && <Text style={{ color: COR.ambar, fontSize: 11, fontWeight: "700" }}>valores por confirmar *</Text>}
+            {!largo && <View style={{ marginTop: 3, gap: 2 }}>{estado}</View>}
           </View>
         </View>
         <View style={{ width: wFuncao, paddingHorizontal: 4, justifyContent: "center" }}>
           <Text numberOfLines={2} style={{ color: COLORS.text, fontSize: 12, lineHeight: 16 }}>{l.funcao || "—"}</Text>
         </View>
-        {numeros((c) => celula(l, c))}
-        <View style={{ width: ESTADO, paddingLeft: 10, paddingRight: 6, justifyContent: "center", gap: 2 }}>
-          <EstadoChip estado={l.estado} />
-          {l.versao != null && miudo(`v${l.versao}${l.conviteFechado ? " · convite cancelado" : ""}`)}
-        </View>
+        {numeros(fundo, (c) => celula(l, c), estado)}
       </>
     );
     const base: ViewStyle = { flexDirection: "row", minHeight: 48, paddingVertical: 6, borderTopWidth: 1, borderTopColor: COLORS.border };
@@ -135,7 +152,7 @@ export function TabelaFrente({ blocos, total, abrir }: { blocos: Pick<FrenteDepa
       <View style={{ flexDirection: "row", minHeight: geral ? 44 : 36, backgroundColor: fundo, borderTopWidth: 1, borderTopColor: geral ? COLORS.text : COLORS.border }}>
         <View style={fixo(fundo)}><Text numberOfLines={2} style={{ color: cor, fontSize: 13, lineHeight: 16, fontWeight: "900" }}>{rotulo}</Text></View>
         <View style={{ width: wFuncao }} />
-        {numeros((c) => (c.k === "salarioDia" ? null : valor(t.contadas ? escrever(c.k, t[c.k]) : "—", { forte: true, cor })))}
+        {numeros(fundo, (c) => (c.k === "salarioDia" ? null : valor(t.contadas ? escrever(c.k, t[c.k]) : "—", { forte: true, cor })), null)}
       </View>
     );
   };
@@ -148,8 +165,12 @@ export function TabelaFrente({ blocos, total, abrir }: { blocos: Pick<FrenteDepa
             <View style={{ flexDirection: "row", paddingTop: 10, paddingBottom: 8 }}>
               <View style={[fixo(COLORS.card), { justifyContent: "flex-end" }]}><Text style={cabeca}>Nº  Nome</Text></View>
               <View style={{ width: wFuncao, paddingHorizontal: 4, justifyContent: "flex-end" }}><Text style={cabeca}>Função</Text></View>
-              {numeros((c) => <Text style={[cabeca, { textAlign: "right" }, c.forte && { color: COLORS.text }]}>{c.titulo}</Text>, true)}
-              <View style={{ width: ESTADO, paddingLeft: 10, justifyContent: "flex-end" }}><Text style={cabeca}>Estado</Text></View>
+              {numeros(
+                COLORS.card,
+                (c) => <Text style={[cabeca, { textAlign: "right" }, c.forte && { color: COLORS.text }]}>{c.titulo}</Text>,
+                <Text style={cabeca}>Estado</Text>,
+                true
+              )}
             </View>
             {blocos.map((b) => (
               <View key={b.depId}>

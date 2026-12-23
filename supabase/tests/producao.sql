@@ -1,4 +1,4 @@
--- Teste da base de dados da WrapSheet Produção (migrações 0009–0012).
+-- Teste da base de dados da WrapSheet Produção (migrações 0009–0013).
 --
 -- Corre SÓ na base de TESTES (wrapsheet-dev), no editor de SQL ou pela API.
 -- Cria duas produtoras (P1, P2) e dois técnicos (T1, T2) inventados, faz o
@@ -138,6 +138,23 @@ begin
   perform pg_temp.ok(public.producao_convite('ZZZZZZ')->>'estado' = 'desconhecido', 'código que não existe');
 
   -- ── E. Aceitar ──
+  perform pg_temp.ok(not (v ? 'nome'), 'sem sessão não vai o nome, nem vazio');
+  perform pg_temp.ok(pg_temp.erro('select public.producao_aceitar(''' || c1 || ''', ''F1'', ''Ana'')') = 'sem_permissao', 'anon não aceita com nome');
+  perform pg_temp.sou(t2);
+  perform pg_temp.ok(public.producao_convite(c1)->>'nome' = 'Ana' and public.producao_convite(c1)::text !~ 'Miguel|500000000|1000', 'com sessão diz a quem se destina, e mais nada');
+  -- Aceite com nome, por engano: a produtora vê quem foi; ao sair, o nome sai também
+  v := public.producao_aceitar(c1, 'F9', '  Rui   Pinto ');
+  perform pg_temp.ok(v->>'estado' = 'meu' and v::text !~ 'aceitePor', 'T2 aceita com nome');
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(public.producao_ver(prod)#>>'{departamentos,0,lugares,0,aceitePor}' = 'Rui Pinto', 'P1 vê quem aceitou');
+  perform pg_temp.ok(pg_temp.erro('update public.producao_lugares set aceite_por = ''x''') = 'sem_permissao', 'e não o pode mudar');
+  perform pg_temp.sou(p2);
+  perform pg_temp.ok(pg_temp.conta('select aceite_por from public.producao_lugares') = 0, 'P2 não vê quem aceitou');
+  perform pg_temp.sou(t2);
+  perform public.producao_desistir(l1);
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(public.producao_ver(prod)#>'{departamentos,0,lugares,0,aceitePor}' = 'null'::jsonb, 'quem desiste leva o nome');
+  perform pg_temp.ok(public.producao_lista()#>'{0,regras}' = public.producao_ver(prod)->'regras' and public.producao_lista()#>>'{0,recibosPorConfirmar}' = '0', 'a lista traz o acordo');
   perform pg_temp.sou(t1);
   v := public.producao_aceitar(c1, 'F1');
   perform pg_temp.ok(v->>'estado' = 'meu' and v#>>'{ligacao,folhaId}' = 'F1' and v#>>'{ligacao,estado}' = 'aceite', 'T1 aceita');
@@ -218,6 +235,18 @@ begin
   perform pg_temp.ok(pg_temp.erro(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'producao', 'qualquer/coisa.pdf')) = 'sem_permissao', 'T1 não escreve noutro caminho');
   v := public.producao_recibo_gravar(l1, jsonb_build_object('base', 300, 'iva', 69, 'retencao', 69, 'numero', 'FR 1', 'documentoId', doc->>'id'));
   perform pg_temp.ok((v#>>'{recibo,total}')::numeric = 300 and v#>>'{recibo,versao}' = '2', 'recibo gravado, com o total calculado aqui');
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(public.producao_lista()#>>'{0,recibosPorConfirmar}' = '0', 'o recibo certo não dá aviso na lista');
+  perform pg_temp.sou(t1);
+  doc := public.producao_documento_novo(l1, 'recibo', 'recibo2.pdf', 'application/pdf', 1000);
+  insert into storage.objects (bucket_id, name) values ('producao', doc->>'caminho');
+  perform public.producao_recibo_gravar(l1, jsonb_build_object('base', 300, 'iva', 0, 'retencao', 69, 'numero', 'FR 2', 'documentoId', doc->>'id'));
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(public.producao_lista()#>>'{0,recibosPorConfirmar}' = '1', 'um recibo sem o IVA da folha dá aviso na lista');
+  perform pg_temp.sou(t1);
+  doc := public.producao_documento_novo(l1, 'recibo', 'recibo3.pdf', 'application/pdf', 1000);
+  insert into storage.objects (bucket_id, name) values ('producao', doc->>'caminho');
+  perform public.producao_recibo_gravar(l1, jsonb_build_object('base', 300, 'iva', 69, 'retencao', 69, 'numero', 'FR 3', 'documentoId', doc->>'id'));
   perform pg_temp.sou(t2);
   perform pg_temp.ok(pg_temp.conta('select 1 from storage.objects where bucket_id = ''producao''') = 0 and pg_temp.conta('select id from public.producao_documentos') = 0, 'T2 não vê o ficheiro');
   perform pg_temp.sou(p2);
@@ -225,7 +254,7 @@ begin
   perform pg_temp.sou(null);
   perform pg_temp.ok(pg_temp.conta('select 1 from storage.objects where bucket_id = ''producao''') = 0, 'sem sessão não se vê o ficheiro');
   perform pg_temp.sou(p1);
-  perform pg_temp.ok(pg_temp.conta('select 1 from storage.objects where bucket_id = ''producao''') = 1, 'P1 abre o recibo que recebeu');
+  perform pg_temp.ok(pg_temp.conta(format('select 1 from storage.objects where bucket_id = %L and name = %L', 'producao', doc->>'caminho')) = 1, 'P1 abre o recibo que recebeu');
   perform pg_temp.ok(pg_temp.erro('select public.producao_decidir(''' || l1 || ''', ''pagar'', 2)') = 'data_invalida', 'pagar sem data recusa');
   perform public.producao_decidir(l1, 'pagar', 2, null, current_date, 'TRF 12');
   perform pg_temp.ok(public.producao_ver(prod)#>>'{departamentos,0,lugares,0,pagaRef}' = 'TRF 12', 'P1 marca como paga');
@@ -325,6 +354,22 @@ begin
   perform pg_temp.sou(null);
   for i in 1..25 loop e := public.producao_convite('ZZZZZZ')->>'estado'; end loop;
   perform pg_temp.ok(e = 'muitas', 'ao fim de 20 códigos errados, espera');
+  -- O endereço é o que a Cloudflare diz; um x-forwarded-for inventado não conta
+  for i in 1..21 loop
+    perform set_config('request.headers', json_build_object('cf-connecting-ip', '203.0.113.7', 'x-forwarded-for', '10.0.0.' || i)::text, true);
+    e := public.producao_convite('ZZZZZZ')->>'estado';
+    if i = 20 then perform pg_temp.ok(e = 'desconhecido', 'outro endereço tem as suas 20 tentativas'); end if;
+  end loop;
+  perform pg_temp.ok(e = 'muitas', 'mudar o x-forwarded-for não dá mais tentativas');
+  perform set_config('request.headers', '', true);
+  -- Com conta, conta a conta: noutro endereço continua bloqueada
+  perform pg_temp.sou(t2);
+  for i in 1..21 loop
+    perform set_config('request.headers', json_build_object('cf-connecting-ip', '198.51.100.' || i)::text, true);
+    e := public.producao_convite('ZZZZZZ')->>'estado';
+  end loop;
+  perform pg_temp.ok(e = 'muitas', 'nem mudar de endereço, com a mesma conta');
+  perform set_config('request.headers', '', true);
   perform pg_temp.servidor();
   perform pg_temp.ok(not exists (select 1 from public.producao_emails where resultado not in ('sem_chave', 'erro')), 'sem chave, nenhum email sai');
 end $teste$;

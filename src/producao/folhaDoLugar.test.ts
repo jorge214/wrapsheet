@@ -37,10 +37,18 @@ const lugar = {
 describe("a folha de um lugar aceite", () => {
   it("leva os dados da produção e o departamento; a função é a do lugar, se houver", () => {
     const f = folhaDoLugar(folha(), lugar);
-    expect(f.projeto).toMatchObject({ filme: "Spot", produtora: "Maré Alta", nifProdutora: "500000000", semana: "23 a 25 nov. 2026" });
+    expect(f.projeto).toMatchObject({ folhaTitulo: "Spot", filme: "Spot", produtora: "Maré Alta", nifProdutora: "500000000", semana: "23 a 25 nov. 2026" });
     expect(f.perfil).toMatchObject({ departamento: "Câmara", funcao: "Assistente" });
     expect(folhaDoLugar(folha(), { ...lugar, funcao: " Foquista " }).perfil.funcao).toBe("Foquista");
     expect(f.tabela.salarioDia).toBe(300);
+  });
+
+  it("no envio, o título segue o nome da produção, a não ser que a pessoa tenha escrito outro", () => {
+    const f = folhaDoLugar(folha(), lugar);
+    const titulo = (p: ProjectState) => folhaParaEnvio(p, { ...lugar.producao, nome: "Spot de Natal" }, fichaTeste(), { departamento: "Câmara" }).projeto.folhaTitulo;
+    expect(titulo(f)).toBe("Spot de Natal");
+    expect(titulo({ ...f, projeto: { ...f.projeto, folhaTitulo: "" } })).toBe("Spot de Natal");
+    expect(titulo({ ...f, projeto: { ...f.projeto, folhaTitulo: "2.ª unidade" } })).toBe("2.ª unidade");
   });
 
   it("com um acordo curto, o primeiro dia não nasce com horas extra", () => {

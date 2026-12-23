@@ -106,22 +106,38 @@ describe("lembrar quem falta", () => {
         lugarTeste("convidado", null, { codigo: "KQZTMA", nome: "Rui Melo", funcao: "Operador de Câmara" }),
         lugarTeste("aceite", null, { codigo: "PXHRWB", nome: "Ana Ribeiro" }),
         lugarTeste("enviada", umDia("Miguel Faria"), { codigo: "TMBENC" }),
-        lugarTeste("devolvida", umDia("Tiago Nunes"), { codigo: "WDFNGQ" }),
+        lugarTeste("devolvida", umDia("Tiago Nunes"), { codigo: "WDFNGQ", nota: "Falta a refeição de dia 25." }),
       ],
     },
     { nome: "Som", lugares: [lugarTeste("convidado", null, { codigo: "HRZCJA" })] },
   ]);
 
-  it("convidados e aceites sem envio, com o nome da produção e o link de cada um", () => {
-    expect(lugaresEmFalta(p).map((x) => x.lugar.codigo)).toEqual(["KQZTMA", "PXHRWB", "HRZCJA"]);
+  // Regra de 23/12/2026 (pedido do Jorge): as devolvidas também contam como em
+  // falta. São 4: Rui e Som por aceitar, Ana por enviar, Tiago por corrigir.
+  it("convidados, aceites sem envio e devolvidos, com o nome da produção e o link de cada um", () => {
+    expect(lugaresEmFalta(p).map((x) => x.lugar.codigo)).toEqual(["KQZTMA", "PXHRWB", "WDFNGQ", "HRZCJA"]);
     const m = mensagemLembrete(p, linkConvite);
     expect(m).toContain("Teste (23 a 27 nov. 2026)");
-    expect(m).toContain("Ainda faltam 3 folhas de horas");
+    expect(m).toContain("Ainda faltam 4 folhas de horas");
     expect(m).toContain("Imagem: Rui Melo, Operador de Câmara (falta aceitar o convite)\nhttps://wrapsheet-app.com/convite?c=KQZTMA");
     expect(m).toContain("Imagem: Ana Ribeiro (falta enviar a folha)\nhttps://wrapsheet-app.com/convite?c=PXHRWB");
     expect(m).toContain("Som: Lugar 1 (falta aceitar o convite)");
     expect(m).not.toContain("Miguel");
-    expect(m).not.toContain("Tiago");
+  });
+
+  it("a nota de uma folha devolvida só vai na mensagem da própria pessoa", () => {
+    const m = mensagemLembrete(p, linkConvite);
+    expect(m).toContain("(falta enviar a folha)\nhttps://wrapsheet-app.com/convite?c=WDFNGQ");
+    expect(m).not.toMatch(/devolvid|corrig|refeição/i);
+    const tiago = lugaresEmFalta(p).find((x) => x.lugar.codigo === "WDFNGQ")!;
+    const dele = mensagemPara(p, tiago, linkConvite);
+    expect(dele).toContain("foi devolvida para corrigir:\n«Falta a refeição de dia 25.»\n");
+    expect(normalizarCodigo(dele)).toBe("WDFNGQ");
+  });
+
+  it("um convite cancelado já não se lembra a ninguém", () => {
+    const cancelada = lugarTeste("devolvida", umDia("Tiago Nunes"), { codigo: null, conviteFechado: true });
+    expect(lugaresEmFalta(producaoTeste([{ nome: "Imagem", lugares: [cancelada] }]))).toEqual([]);
   });
 
   it("sem ninguém em falta não há mensagem", () => {

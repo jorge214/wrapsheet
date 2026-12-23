@@ -35,6 +35,9 @@ export function folhaDoLugar(p: ProjectState, l: Pick<Ligacao, "departamento" | 
     perfil: { ...p.perfil, departamento: l.departamento || p.perfil.departamento, funcao: l.funcao?.trim() || p.perfil.funcao },
     projeto: {
       ...p.projeto,
+      // O nome da produção no cimo da folha, em vez de «TÍTULO»: é da pessoa e
+      // pode mudá-lo
+      folhaTitulo: producao.nome,
       filme: producao.nome,
       produtora: producao.produtora,
       nifProdutora: producao.nif,
@@ -50,5 +53,7 @@ export function folhaDoLugar(p: ProjectState, l: Pick<Ligacao, "departamento" | 
 export function folhaRecomecada(limpa: ProjectState, l: Pick<Ligacao, "departamento" | "funcao" | "producao">): ProjectState {
   const p = folhaDoLugar(limpa, l);
   const { inicio } = l.producao;
+  // Os dias tirados da lista também recomeçam
+  delete (p as { diasTirados?: unknown }).diasTirados;
   return { ...p, projeto: { ...p.projeto, ...mesDaProducao(inicio) }, dias: p.dias.map((d) => ({ ...d, data: inicio })) };
 }

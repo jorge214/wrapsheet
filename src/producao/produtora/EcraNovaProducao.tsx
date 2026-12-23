@@ -13,9 +13,10 @@ import { useAcao, useLeitura, useProducao } from "../contexto";
 import { fmtPeriodo } from "../datas";
 import { chaveNome, DEPARTAMENTOS_SUGERIDOS, equipaHabitual, type PessoaHabitual } from "../procurar";
 import { Aviso, Botao, BotaoJuntar, Cabecalho, Campo, Cartao, Contador, estiloToque, Fila, Pagina, RotuloSecao, voltar } from "../ui/pecas";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { P } from "./comum";
 import { CamposAcordo, CamposDados } from "./dados";
-import { comLugares, comPessoa, formVazio, lerDados, lerDepartamentos, lugarVazio, type DepForm, type ErrosDep, type FormDados } from "./formulario";
+import { comAUltima, comLugares, comPessoa, formVazio, lerDados, lerDepartamentos, lugarVazio, type DepForm, type ErrosDep, type FormDados } from "./formulario";
 import { EscolherLogos } from "./logos";
 import { EquipaHabitual, ListaLugares } from "./lugares";
 
@@ -33,14 +34,18 @@ export function EcraNovaProducao() {
   const proxima = useRef(1);
   const mudar = (m: Partial<FormDados>) => setForm((f) => ({ ...f, ...m }));
 
-  // A produtora e o NIF são quase sempre os da última produção: vêm escritos,
-  // se a pessoa não começou já a escrever outros
+  // A produtora, o NIF e o acordo são quase sempre os da última produção: vêm
+  // escritos, se a pessoa não começou já a escrever outros
+  const ultima = [...(anteriores ?? [])].sort((a, b) => (b.criadaEm ?? b.inicio).localeCompare(a.criadaEm ?? a.inicio))[0];
   useEffect(() => {
-    const ultima = [...(anteriores ?? [])].sort((a, b) => (b.criadaEm ?? b.inicio).localeCompare(a.criadaEm ?? a.inicio))[0];
-    if (ultima) setForm((f) => (f.produtora || f.nif ? f : { ...f, produtora: ultima.produtora, nif: ultima.nif }));
+    if (ultima) setForm((f) => comAUltima(f, ultima));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anteriores]);
 
   const dados = lerDados(form);
+  const repetiu = !!ultima?.regras && !!dados.dados?.regras && (["heA", "heB", "descanso"] as const).every((k) => ultima.regras![k] === dados.dados!.regras[k]);
+  // Em branco, só se pede depois de tentar criar; mal escrito, diz-se logo
+  const errosAcordo = Object.fromEntries((["heA", "heB", "descanso"] as const).filter((k) => tentou || form[k].trim()).map((k) => [k, dados.erros[k]]));
   const lidos = lerDepartamentos(deps);
   // Um nome repetido diz-se logo; o que falta só depois de tentar criar
   const errosDe = (d: DepForm): ErrosDep => {
@@ -57,7 +62,7 @@ export function EcraNovaProducao() {
 
   const criar = async () => {
     setTentou(true);
-    if (!dados.dados || !lidos.departamentos) return;
+    if (!dados.dados || !lidos.departamentos) return irAoPrimeiroErro();
     const nova = { ...dados.dados, departamentos: lidos.departamentos };
     await acao.correr(async () => {
       const id = await repo.criar(nova);
@@ -83,8 +88,8 @@ export function EcraNovaProducao() {
       <RotuloSecao texto="Acordo desta produção" />
       <Cartao style={{ gap: 14 }}>
         <P fraco>São as horas combinadas para esta produção, e as folhas dos técnicos seguem-nas. Os salários e as taxas continuam a ser os de cada técnico.</P>
-        {/* Aqui o erro vê-se logo: os campos já vêm preenchidos */}
-        <CamposAcordo form={form} mudar={mudar} erros={dados.erros} />
+        <CamposAcordo form={form} mudar={mudar} erros={errosAcordo} />
+        {repetiu && <P fraco>São as horas da tua última produção, «{ultima.nome}». Confirma se nesta são as mesmas.</P>}
       </Cartao>
 
       <RotuloSecao texto="Departamentos e lugares" />
@@ -135,7 +140,6 @@ export function EcraNovaProducao() {
 
 function CartaoDepartamento({ dep: d, erros, mudar, tirar, equipa, produtora }: { dep: DepForm; erros: ErrosDep; mudar: (f: (d: DepForm) => DepForm) => void; tirar: () => void; equipa: PessoaHabitual[]; produtora: string }) {
   const { COLORS } = useTheme();
-  const largo = useIsWide();
   return (
     <Cartao style={{ gap: 14 }}>
       <Fila>

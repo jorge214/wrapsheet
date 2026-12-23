@@ -35,9 +35,10 @@ import { useIsWide } from "../../ui/useBreakpoint";
 import { useProducao, type Leitura } from "../contexto";
 import { fmtData, lerData } from "../datas";
 import { COPIA_DIRETA, copiar } from "../ficheiros";
-import type { OrcadoReal, TotaisFrente } from "../frente";
+import { desvioParcial, dizFaltam, type OrcadoReal, type TotaisFrente } from "../frente";
 import { MAX_LUGARES } from "../procurar";
 import type { EstadoLugar } from "../tipos";
+import { marcaErro } from "./irAoErro";
 
 export type NomeIcone = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -291,13 +292,15 @@ export function CustoEquipa({
 const pct = (n: number) => `${n > 0 ? "+" : ""}${String(n).replace(".", ",")} %`;
 
 /** "Orçado · Real · Desvio". O desvio diz-se também por palavras: a cor não
- *  chega a toda a gente. `nota` explica o que ficou de fora. */
-export function OrcadoRealLinha({ o, nota, compacto = false, style }: { o: OrcadoReal; nota?: string; compacto?: boolean; style?: StyleProp<ViewStyle> }) {
+ *  chega a toda a gente. `faltam` = folhas por chegar: abaixo do orçado ainda
+ *  não há desvio nenhum, só um valor parcial. `nota` explica o que ficou de fora. */
+export function OrcadoRealLinha({ o, faltam, nota, compacto = false, style }: { o: OrcadoReal; faltam: number; nota?: string; compacto?: boolean; style?: StyleProp<ViewStyle> }) {
   const { COLORS } = useTheme();
   const acima = o.desvio > 0;
-  const cor = acima ? COR.ambar : COR.verde;
-  const desvio = `${acima ? "+" : ""}${dinheiro(o.desvio)}${o.desvioPct != null ? ` (${pct(o.desvioPct)})` : ""}`;
-  const diz = o.desvio === 0 ? "igual ao orçado" : acima ? "acima do orçado" : "abaixo do orçado";
+  const parcial = desvioParcial(o, faltam);
+  const cor = acima ? COR.ambar : parcial ? undefined : COR.verde;
+  const desvio = parcial ? `parcial, ${dizFaltam(faltam)}` : `${acima ? "+" : ""}${dinheiro(o.desvio)}${o.desvioPct != null ? ` (${pct(o.desvioPct)})` : ""}`;
+  const diz = o.desvio === 0 ? "igual ao orçado" : acima ? `acima do orçado${faltam ? `, e ainda ${dizFaltam(faltam)}` : ""}` : "abaixo do orçado";
   const par = (r: string, v: string, c?: string) => (
     <View key={r} style={{ minWidth: compacto ? 0 : 110 }}>
       <Text style={{ color: COLORS.sub, fontSize: 12 }}>{r}</Text>
@@ -309,7 +312,7 @@ export function OrcadoRealLinha({ o, nota, compacto = false, style }: { o: Orcad
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: compacto ? 18 : 32, rowGap: 8 }}>
         {par("Orçado", dinheiro(o.orcado))}
         {par("Real (sem IVA)", dinheiro(o.real))}
-        {par(`Desvio, ${diz}`, desvio, cor)}
+        {par(parcial ? "Desvio" : `Desvio, ${diz}`, desvio, cor)}
       </View>
       {!!nota && <Text style={{ color: COLORS.sub, fontSize: 12, lineHeight: 17 }}>{nota}</Text>}
     </View>
@@ -342,11 +345,11 @@ export function corDoEstado(estado: EstadoLugar, COLORS: { text: string; sub: st
 }
 
 /** Etiqueta do estado de um lugar ou de uma folha. */
-export function EstadoChip({ estado }: { estado: EstadoLugar }) {
+export function EstadoChip({ estado, semIcone }: { estado: EstadoLugar; /** Onde não há largura para os dois */ semIcone?: boolean }) {
   const { COLORS } = useTheme();
   const { t } = useProducao();
   const m = corDoEstado(estado, COLORS);
-  return <Etiqueta texto={t(`estado.${estado}`)} cor={m.cor} cheia={m.cheia} fundo={m.fundo} icone={m.icone} />;
+  return <Etiqueta texto={t(`estado.${estado}`)} cor={m.cor} cheia={m.cheia} fundo={m.fundo} icone={semIcone ? undefined : m.icone} />;
 }
 
 /** Selo vermelho "Publicidade" (o formato da folha). */
@@ -544,7 +547,7 @@ function Moldura({ rotulo: r, erro, ajuda, children, style }: { rotulo: string; 
   const { COLORS } = useTheme();
   const repartir = useContext(EmFila);
   return (
-    <View style={[{ gap: 6, minWidth: 0, flexGrow: repartir ? 1 : 0, flexBasis: repartir ? 0 : "auto" }, style]}>
+    <View {...marcaErro(erro)} style={[{ gap: 6, minWidth: 0, flexGrow: repartir ? 1 : 0, flexBasis: repartir ? 0 : "auto" }, style]}>
       <Text style={rotulo(COLORS.sub)}>{r}</Text>
       {children}
       {erro ? (
@@ -711,7 +714,7 @@ export function SimNao({ pergunta, valor, mudar, ajuda, erro }: { pergunta: stri
   const { COLORS } = useTheme();
   const { t } = useProducao();
   return (
-    <View style={{ gap: 8 }}>
+    <View {...marcaErro(erro)} style={{ gap: 8 }}>
       <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: "800", lineHeight: 21 }}>{pergunta}</Text>
       {!!ajuda && <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 18, marginTop: -4 }}>{ajuda}</Text>}
       <Escolhas

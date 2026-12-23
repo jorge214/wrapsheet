@@ -99,7 +99,7 @@ export const repoSupabase: Repo = {
 
   // ── Técnico ──
   convite: (codigo) => rpc("producao_convite", { p_codigo: codigo }),
-  aceitar: (codigo, folhaId) => rpc("producao_aceitar", { p_codigo: codigo, p_folha: folhaId }),
+  aceitar: (codigo, folhaId, nome) => rpc("producao_aceitar", { p_codigo: codigo, p_folha: folhaId, p_nome: vazioParaNull(nome) }),
   minhas: () => rpc("producao_minhas"),
   religar: (lugarId, folhaId) => rpc("producao_religar", { p_lugar: lugarId, p_folha: folhaId }),
   desistir: (lugarId) => rpc("producao_desistir", { p_lugar: lugarId }),

@@ -14,6 +14,7 @@ import { escolherDocumento } from "../ficheiros";
 import { fmtNif } from "../ficha";
 import type { FicheiroLocal } from "../repo";
 import type { Despesa, Documento, Ligacao, TipoDespesa } from "../tipos";
+import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { Aviso, Botao, BotaoCopiar, BotaoJuntar, Campo, CampoData, Cartao, dinheiro, Etiqueta, Fila, Janela } from "../ui/pecas";
 import { OpcaoCartao, Texto, VerDocumento } from "./comum";
 import { explicaTipo } from "./explicaTipo";
@@ -152,7 +153,7 @@ function FormularioDespesa({ ligacao: l, despesa: d, aoGuardar, cancelar }: { li
 
   const guardar = async () => {
     setTentou(true);
-    if (!tipo || Object.values(erros).some(Boolean)) return;
+    if (!tipo || Object.values(erros).some(Boolean)) return irAoPrimeiroErro();
     await acao.correr(async () => {
       let novo: Documento | null = null;
       try {

@@ -116,8 +116,9 @@ export type NovoEnvio = {
 export interface RepoTecnico {
   /** Abre-se com ou sem sessão */
   convite(codigo: string): Promise<Convite>;
-  /** Liga o lugar à folha `folhaId`, que a app vai criar a seguir */
-  aceitar(codigo: string, folhaId: string): Promise<Convite>;
+  /** Liga o lugar à folha `folhaId`, que a app vai criar a seguir. `nome` é o do
+   *  perfil escolhido: a produtora vê-o logo */
+  aceitar(codigo: string, folhaId: string, nome?: string): Promise<Convite>;
   minhas(): Promise<Minhas>;
   /** A folha foi apagada: liga o lugar a outra */
   religar(lugarId: string, folhaId: string): Promise<Ligacao>;

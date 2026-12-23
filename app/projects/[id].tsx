@@ -92,6 +92,7 @@ import { folhaFechada } from "../../src/producao/estados";
 import { folhaRecomecada } from "../../src/producao/folhaDoLugar";
 import { CAMPOS_DA_PRODUCAO, folhaComDadosDaProducao, folhaSoParaVer } from "../../src/producao/folhaNoEditor";
 import { canceladaDaFolha, ligacaoDaFolha, useLigacoes } from "../../src/producao/ligacoes";
+import { DiasPorPreencher } from "../../src/producao/tecnico/DiasPorPreencher";
 import { FaixaProducao } from "../../src/producao/tecnico/FaixaProducao";
 
 /* ---------- Paleta (manual, neutra) ---------- */
@@ -552,6 +553,22 @@ export default function ProjectEditor() {
     inlineSheetRef.current?.contentWindow?.postMessage({ type: "ws:flush" }, "*");
     await pausa(150);
     for (let i = 0; i < 40 && gravacoesRef.current > 0; i++) await pausa(50);
+  }
+
+  // Um dia da produção preenchido (ou tirado) na faixa: por cima da folha como
+  // está agora, já com a célula aberta gravada (senão as linhas mudavam de lugar
+  // e a hora que se estava a escrever ia parar a outro dia)
+  async function mudarDiasDaProducao(mudar: (p: any) => any, acrescentou: boolean) {
+    if (travada()) return;
+    await acabarDeGravar();
+    const p = projectRef.current;
+    if (!p) return;
+    const next = mudar(p) as ProjectState;
+    sheetSelfEdit.current = true; // as linhas trocam-se com pushRows, sem recarregar a folha
+    const gravar = persist(next);
+    pushRows(next);
+    if (acrescentou) marcarDia(next);
+    await gravar;
   }
 
   // Primeiros passos: o 1.º dia registado numa folha SUA (não na de exemplo).
@@ -2198,6 +2215,12 @@ export default function ProjectEditor() {
             onLayout={(e) => setFaixaH(Math.ceil(e.nativeEvent.layout.height) + 22)}
           >
             <FaixaProducao folha={project as any} ligacao={ligacao} cancelada={cancelada} antesDeSair={acabarDeGravar} />
+            <DiasPorPreencher
+              folha={project as any}
+              ligacao={ligacao}
+              descricao={t("day_description_default", { defaultValue: "Filmagem" })}
+              mudarFolha={mudarDiasDaProducao}
+            />
           </View>
         )}
 

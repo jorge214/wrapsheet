@@ -4,10 +4,11 @@
 // campos são texto enquanto se escrevem, e só no fim passam a datas, horas e
 // euros. Sem ecrã, para se poder testar.
 import { dataValida } from "../datas";
+import { nifErrado } from "../ficha";
 import { chaveNome, MAX_LUGARES } from "../procurar";
-import { erroRegras, REGRAS_PADRAO } from "../regras";
+import { erroRegras } from "../regras";
 import type { DadosProducao, NovaProducao } from "../repo";
-import type { Logos, Producao } from "../tipos";
+import type { Logos, Producao, RegrasHoras } from "../tipos";
 import { ERRO_EUROS, lerEuros, lerHoras } from "./valores";
 
 // ─── Dados e acordo ───────────────────────────────────────────────────────────
@@ -27,18 +28,29 @@ export type FormDados = {
 };
 
 const horas = (n: number) => String(n).replace(".", ",");
-const doAcordo = (r: typeof REGRAS_PADRAO) => ({ heA: horas(r.heA), heB: horas(r.heB), descanso: horas(r.descanso) });
+const doAcordo = (r: RegrasHoras) => ({ heA: horas(r.heA), heB: horas(r.heB), descanso: horas(r.descanso) });
 
+/** O acordo nasce em branco: as horas são as que se combinaram, e um número já
+ *  posto passava por combinado sem ninguém o ter lido. */
 export const formVazio = (): FormDados => ({
-  nome: "", produtora: "", nif: "", inicio: "", fim: "", agencia: "", cliente: "", logos: {}, ...doAcordo(REGRAS_PADRAO),
+  nome: "", produtora: "", nif: "", inicio: "", fim: "", agencia: "", cliente: "", logos: {}, heA: "", heB: "", descanso: "",
 });
+
+/** O que vem da última produção, sem passar por cima do que já se escreveu. */
+export function comAUltima(f: FormDados, u: { produtora: string; nif: string; regras?: RegrasHoras }): FormDados {
+  return {
+    ...f,
+    ...(f.produtora || f.nif ? {} : { produtora: u.produtora, nif: u.nif }),
+    ...(f.heA || f.heB || f.descanso || !u.regras ? {} : doAcordo(u.regras)),
+  };
+}
 
 export const formDe = (p: Producao): FormDados => ({
   nome: p.nome, produtora: p.produtora, nif: p.nif, inicio: p.inicio, fim: p.fim,
   agencia: p.agencia ?? "", cliente: p.cliente ?? "", logos: p.logos ?? {}, ...doAcordo(p.regras),
 });
 
-export type ErrosDados = Partial<Record<"nome" | "produtora" | "inicio" | "fim" | "heA" | "heB" | "descanso", string>>;
+export type ErrosDados = Partial<Record<"nome" | "produtora" | "nif" | "inicio" | "fim" | "heA" | "heB" | "descanso", string>>;
 
 const ERRO_ACORDO = {
   heA: "Escreve um número inteiro entre 2 e 24.",
@@ -46,17 +58,21 @@ const ERRO_ACORDO = {
   descanso: "Escreve as horas, entre 0 e 24.",
 } as const;
 
-/** Os dados prontos a gravar (null se houver erros) e o que está mal em cada campo. */
-export function lerDados(f: FormDados): { dados: DadosProducao | null; erros: ErrosDados } {
+/** Os dados prontos a gravar (null se houver erros) e o que está mal em cada
+ *  campo. `nifGravado` = o que a produção já tinha: esse nunca impede de mudar
+ *  o resto. */
+export function lerDados(f: FormDados, nifGravado?: string): { dados: DadosProducao | null; erros: ErrosDados } {
   const erros: ErrosDados = {};
   if (!f.nome.trim()) erros.nome = "Escreve o nome do filme ou do anúncio.";
   if (!f.produtora.trim()) erros.produtora = "Escreve o nome da produtora.";
+  if (nifErrado(f.nif) && f.nif !== nifGravado) erros.nif = "Este NIF está errado: o último algarismo não bate certo com os outros. Se for de outro país, escreve também a sigla (por exemplo, ES).";
   if (!dataValida(f.inicio)) erros.inicio = "Escolhe o primeiro dia.";
   if (!dataValida(f.fim)) erros.fim = "Escolhe o último dia.";
   else if (!erros.inicio && f.fim < f.inicio) erros.fim = "O último dia não pode ser antes do primeiro.";
   const regras = { heA: lerHoras(f.heA), heB: lerHoras(f.heB), descanso: lerHoras(f.descanso) };
   const mal = erroRegras(regras);
   if (mal) erros[mal] = ERRO_ACORDO[mal];
+  for (const k of ["heA", "heB", "descanso"] as const) if (!f[k].trim()) erros[k] = ERRO_ACORDO[k];
   if (Object.keys(erros).length) return { dados: null, erros };
   return {
     erros,
@@ -70,7 +86,7 @@ export function lerDados(f: FormDados): { dados: DadosProducao | null; erros: Er
 /** Só os campos que mudaram: com folhas enviadas, a base de dados recusa que se
  *  mexa no nome, na produtora, no NIF e no acordo. */
 export function oQueSeMudou(p: Producao, d: DadosProducao): Partial<DadosProducao> {
-  const antes = lerDados(formDe(p)).dados ?? ({} as Partial<DadosProducao>);
+  const antes = lerDados(formDe(p), p.nif).dados ?? ({} as Partial<DadosProducao>);
   const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const logosPorOrdem = (l: Logos | undefined) => [l?.produtora, l?.agencia, l?.cliente];
   return Object.fromEntries(

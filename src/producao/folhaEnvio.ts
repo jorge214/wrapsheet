@@ -66,7 +66,8 @@ export function folhaParaEnvio(
     },
     projeto: {
       titulo: p.projeto.titulo,
-      folhaTitulo: p.projeto.folhaTitulo,
+      // Um título que era só o nome da produção segue o nome que ela tem agora
+      folhaTitulo: p.projeto.folhaTitulo && p.projeto.folhaTitulo !== p.projeto.filme ? p.projeto.folhaTitulo : producao.nome,
       filme: producao.nome,
       produtora: producao.produtora,
       nifProdutora: producao.nif,

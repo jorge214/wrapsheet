@@ -166,7 +166,8 @@ describe("convites", () => {
   it("cancelar deixa o lugar livre, sem nome, e conta como em falta", async () => {
     await repo.renovarConvite("dl-som-2");
     expect(await lugar("dl-som-2")).toMatchObject({ nome: null, funcao: null, estado: "convidado" });
-    expect(lugaresEmFalta(await ver()).map((x) => x.lugar.id)).toEqual([ANA, "dl-arte-3", "dl-som-2"]);
+    // O Tiago tem a folha devolvida: desde 23/12/2026 também conta como em falta
+    expect(lugaresEmFalta(await ver()).map((x) => x.lugar.id)).toEqual([ANA, TIAGO, "dl-arte-3", "dl-som-2"]);
   });
 
   it("com folha enviada, a folha e o valor ficam; a pessoa nova entra a seguir", async () => {
@@ -198,10 +199,20 @@ describe("convites", () => {
     expect((await repo.minhas()).canceladas).toEqual([]);
   });
 
+  it("diz a quem se destina, e a produtora vê se aceitou outra pessoa", async () => {
+    expect(await repo.convite(CODIGO_DEMO)).toMatchObject({ estado: "livre", nome: "Ana Ribeiro" });
+    await repo.aceitar(CODIGO_DEMO, "f", " Rui  Pinto ");
+    expect(await lugar(ANA)).toMatchObject({ estado: "aceite", nome: "Ana Ribeiro", aceitePor: "Rui Pinto" });
+    await repo.desistir(ANA);
+    expect((await lugar(ANA)).aceitePor).toBeNull();
+  });
+
   it("sem conta o convite abre, mas não se aceita", async () => {
     const { S } = await import("./memoria");
     S.comConta = false;
-    expect(await repo.convite(CODIGO_DEMO)).toMatchObject({ estado: "livre" });
+    const aberto = await repo.convite(CODIGO_DEMO);
+    expect(aberto).toMatchObject({ estado: "livre" });
+    expect(aberto).not.toHaveProperty("nome"); // sem sessão não sai o nome de ninguém
     expect(await recusa(repo.aceitar(CODIGO_DEMO, "f"))).toBe("sem_sessao");
     await localMemoria.entrar("/convite", "criar_conta");
     expect(await localMemoria.perfis()).toEqual([]);

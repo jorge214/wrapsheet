@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { REGRAS_PADRAO } from "../regras";
 import type { Producao } from "../tipos";
-import { comLugares, comPessoa, formDe, formVazio, lerDados, lerDepartamentos, lugarVazio, oQueSeMudou } from "./formulario";
+import { comAUltima, comLugares, comPessoa, formDe, formVazio, lerDados, lerDepartamentos, lugarVazio, oQueSeMudou } from "./formulario";
 
 const p: Producao = {
   id: "x", nome: "Doce Lua", produtora: "Maré Alta Filmes", nif: "500 000 000", inicio: "2026-11-23", fim: "2026-11-27",
@@ -11,8 +11,26 @@ const p: Producao = {
 };
 
 describe("os dados", () => {
-  it("vazio, pede o que falta e nada mais: o acordo já vem posto", () => {
-    expect(Object.keys(lerDados(formVazio()).erros)).toEqual(["nome", "produtora", "inicio", "fim"]);
+  // Regra de 23/12/2026 (pedido do Jorge): o acordo de horas já não vem posto
+  // com 12, 19 e 10 h; a produtora tem de o escrever.
+  it("vazio, pede o que falta: também o acordo, que não vem posto", () => {
+    expect(formVazio()).toMatchObject({ heA: "", heB: "", descanso: "" });
+    expect(Object.keys(lerDados(formVazio()).erros)).toEqual(["nome", "produtora", "inicio", "fim", "heA", "heB", "descanso"]);
+  });
+  it("da última produção repetem-se a produtora, o NIF e o acordo, sem passar por cima do que se escreveu", () => {
+    const u = { produtora: "Maré Alta Filmes", nif: "500 000 000", regras: { heA: 11, heB: 17, descanso: 10.5 } };
+    expect(comAUltima(formVazio(), u)).toMatchObject({ produtora: "Maré Alta Filmes", nif: "500 000 000", heA: "11", heB: "17", descanso: "10,5" });
+    expect(comAUltima({ ...formVazio(), produtora: "Outra" }, u)).toMatchObject({ produtora: "Outra", nif: "", heA: "11" });
+    expect(comAUltima({ ...formVazio(), heA: "12" }, u)).toMatchObject({ produtora: "Maré Alta Filmes", heA: "12", heB: "", descanso: "" });
+    // Uma base de dados antiga ainda não manda o acordo na lista
+    expect(comAUltima(formVazio(), { ...u, regras: undefined })).toMatchObject({ heA: "", heB: "", descanso: "" });
+  });
+  it("um NIF português errado recusa-se; o que a produção já tinha não impede de mudar o resto", () => {
+    expect(lerDados({ ...formDe(p), nif: "500 000 001" }).erros.nif).toBeTruthy();
+    expect(lerDados({ ...formDe(p), nif: "" }).dados).toBeTruthy();
+    expect(lerDados({ ...formDe(p), nif: "ESB12345678" }).dados?.nif).toBe("ESB12345678");
+    const velha = { ...p, nif: "500 000 001" };
+    expect(oQueSeMudou(velha, lerDados({ ...formDe(velha), cliente: "Outro" }, velha.nif).dados!)).toEqual({ cliente: "Outro" });
   });
   it("o último dia não pode ser antes do primeiro; no mesmo dia pode", () => {
     expect(lerDados({ ...formDe(p), fim: "2026-11-22" }).erros.fim).toBeTruthy();

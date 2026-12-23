@@ -80,6 +80,11 @@ export function nifValido(nif: string | null | undefined): boolean {
   return Number(d[8]) === (resto >= 10 ? 0 : resto);
 }
 
+/** Um NIF português com o algarismo de controlo errado: 9 algarismos, com ou sem
+ *  "PT", é de certeza um engano, e recusa-se. Os de outros países (letras, outra
+ *  sigla, outro tamanho) passam, só com um aviso. */
+export const nifErrado = (nif: string | null | undefined): boolean => /^(PT)?\d{9}$/.test(semEspacos(nif)) && !nifValido(nif);
+
 /** IBAN (qualquer país): comprimento razoável e o resto 97 da norma. */
 export function ibanValido(iban: string | null | undefined): boolean {
   const s = semEspacos(iban);
@@ -94,7 +99,8 @@ export function ibanValido(iban: string | null | undefined): boolean {
 }
 
 /** Campos preenchidos que parecem enganos. Só avisa, não trava: há NIF de
- *  outros países, e quem sabe se está certo é a pessoa. */
+ *  outros países, e quem sabe se está certo é a pessoa. (Um NIF português
+ *  errado recusa-se nos formulários: ver nifErrado.) */
 export function avisosDaFicha(f: Partial<FichaFaturacao>): ("nif" | "iban")[] {
   const out: ("nif" | "iban")[] = [];
   if (f.nif && !nifValido(f.nif)) out.push("nif");

@@ -15,7 +15,7 @@ import { fmtData, fmtPeriodo, hojeIso, MESES, partesData, type Periodo } from ".
 import { foraDoTotal, ROTULO_ESTADO } from "./estados";
 import { fmtNif } from "./ficha";
 import {
-  frenteDaProducao, frenteDoDepartamento, temForaDasDatas,
+  desvioParcial, dizFaltam, frenteDaProducao, frenteDoDepartamento, temForaDasDatas,
   type FrenteDepartamento, type FrenteProducao, type LinhaFrente, type LinhaValores, type OrcadoReal, type TotaisFrente,
 } from "./frente";
 import { textoAcordo } from "./regras";
@@ -238,9 +238,12 @@ const linhaTotal = (rotulo: string, t: TotaisFrente, g: Grelha, tabela: Tabela):
 
 const desvio = (o: OrcadoReal) => `${o.desvio > 0 ? "+" : ""}${fmtMoney(o.desvio)}${o.desvioPct == null ? "" : ` (${o.desvio > 0 ? "+" : ""}${pct(o.desvioPct)})`}`;
 const dizDesvio = (o: OrcadoReal) => (o.desvio === 0 ? "igual ao orçado" : o.desvio > 0 ? "acima do orçado" : "abaixo do orçado");
+/** Com folhas por chegar, um valor abaixo do orçado não é poupança (ver frente.ts) */
+const campoDesvio = (o: OrcadoReal, faltam: number): [string, string] =>
+  desvioParcial(o, faltam) ? ["parcial", dizFaltam(faltam)] : [desvio(o), `${dizDesvio(o)}${faltam ? `, e ainda ${dizFaltam(faltam)}` : ""}`];
 
 /** O custo sem IVA em destaque; o resto em segundo plano. */
-function blocoCusto(rotulo: string, t: TotaisFrente, o: OrcadoReal | null): Peca {
+function blocoCusto(rotulo: string, t: TotaisFrente, o: OrcadoReal | null, faltam: number): Peca {
   const val = (n: number) => (t.contadas ? fmtMoney(n) : TRACO);
   const campo = (r: string, v: string, nota = "", classe = "") => `<div${classe && ` class="${classe}"`}><span class="r">${r}</span><span class="v">${v}</span>${nota && `<span class="d">${nota}</span>`}</div>`;
   const tecnicos = (n: number, base: number) => [`${n} ${n === 1 ? "técnico" : "técnicos"}`, n ? `${fmtMoney(base)} de base` : ""] as const;
@@ -252,7 +255,7 @@ function blocoCusto(rotulo: string, t: TotaisFrente, o: OrcadoReal | null): Peca
 ${campo("A transferir aos técnicos", val(t.transferir), t.reembolsos ? `inclui ${fmtMoney(t.reembolsos)} de reembolsos` : "")}
 ${campo("IRS a reter", val(t.retencao))}${campo("IVA", val(t.iva))}
 ${campo("Com IVA", ...tecnicos(t.comIva.folhas, t.comIva.base))}${campo("Sem IVA", ...tecnicos(t.semIva.folhas, t.semIva.base))}
-${o ? campo("Orçado", fmtMoney(o.orcado)) + campo("Real (sem IVA)", fmtMoney(o.real)) + campo("Desvio", desvio(o), dizDesvio(o)) : ""}
+${o ? campo("Orçado", fmtMoney(o.orcado)) + campo("Real (sem IVA)", fmtMoney(o.real)) + campo("Desvio", ...campoDesvio(o, faltam)) : ""}
 ${pc.folhas ? campo("Por corrigir (fora dos totais)", folhas(pc.folhas), `${fmtMoney(pc.base)} sem IVA`, "corrigir") : ""}</div>`,
   };
 }
@@ -266,7 +269,7 @@ function pecasDoDepartamento(b: FrenteDepartamento, g: Grelha): Peca[] {
   return [
     ...(contam.length ? contam.map((l) => linha(l, g, tabela)) : [vazia]),
     linhaTotal(`Total ${b.departamento}`, b.totais, g, tabela),
-    blocoCusto(b.departamento, b.totais, b.orcado),
+    blocoCusto(b.departamento, b.totais, b.orcado, b.faltam),
     ...fora.map((l) => linha(l, g, corrigir)),
   ];
 }
@@ -278,20 +281,20 @@ function pecasDoTotal(fp: FrenteProducao, g: Grelha): Peca[] {
   const comReembolsos = g.colunas.some((c) => c.k === "reembolsos");
   const titulos = ["Departamento", "Folhas enviadas", "Custo (sem IVA)", "IVA", "IRS a reter", "Líquido", ...(comReembolsos ? ["Reembolsos"] : []), "A transferir", ...(fp.orcado ? ["Orçado", "Desvio"] : []), "Por corrigir"];
   const tabela: Tabela = { abre: `<table class="frente resumo"><thead><tr>${titulos.map((x, i) => `<th${i ? "" : ` class="t"`}>${x}</th>`).join("")}</tr></thead><tbody>`, alt: 34 };
-  const linhaDep = (nome: string, x: TotaisFrente, o: OrcadoReal | null, classe = ""): Peca => ({
+  const linhaDep = (nome: string, x: TotaisFrente, o: OrcadoReal | null, faltam: number, classe = ""): Peca => ({
     tabela,
     comAnterior: !!classe,
     alt: 7 + 11 * linhasDe(nome, 210, 9),
-    html: `<tr${classe && ` class="${classe}"`}><td class="t">${e(nome)}</td><td>${x.comFolha} de ${x.lugares}</td><td class="f">${fmtMoney(x.base)}</td><td>${fmtMoney(x.iva)}</td><td>${fmtMoney(x.retencao)}</td><td>${fmtMoney(x.liquido)}</td>${comReembolsos ? `<td>${fmtMoney(x.reembolsos)}</td>` : ""}<td class="f">${fmtMoney(x.transferir)}</td>${fp.orcado ? `<td>${o ? fmtMoney(o.orcado) : TRACO}</td><td>${o ? desvio(o) : TRACO}</td>` : ""}<td>${x.porCorrigir.folhas ? fmtMoney(x.porCorrigir.base) : TRACO}</td></tr>`,
+    html: `<tr${classe && ` class="${classe}"`}><td class="t">${e(nome)}</td><td>${x.comFolha} de ${x.lugares}</td><td class="f">${fmtMoney(x.base)}</td><td>${fmtMoney(x.iva)}</td><td>${fmtMoney(x.retencao)}</td><td>${fmtMoney(x.liquido)}</td>${comReembolsos ? `<td>${fmtMoney(x.reembolsos)}</td>` : ""}<td class="f">${fmtMoney(x.transferir)}</td>${fp.orcado ? `<td>${o ? fmtMoney(o.orcado) : TRACO}</td><td>${!o ? TRACO : desvioParcial(o, faltam) ? `parcial, ${faltam === 1 ? "falta" : "faltam"} ${faltam}` : desvio(o)}</td>` : ""}<td>${x.porCorrigir.folhas ? fmtMoney(x.porCorrigir.base) : TRACO}</td></tr>`,
   });
   const parcial = fp.orcado && fp.orcadoParcial
     ? [{ comAnterior: true, alt: 14, html: `<p class="nota">O orçado e o desvio só contam os departamentos com orçamento: custo real de ${fmtMoney(fp.orcado.real)}.</p>` }]
     : [];
   const colunas = cabecaTabela(g, "", `<th class="t" colspan="4">Coluna a coluna</th>`);
   return [
-    blocoCusto("produção inteira", t, fp.orcado),
-    ...fp.blocos.map((b) => linhaDep(b.departamento, b.totais, b.orcado)),
-    linhaDep("Total geral", t, fp.orcado, "total"),
+    blocoCusto("produção inteira", t, fp.orcado, fp.faltam),
+    ...fp.blocos.map((b) => linhaDep(b.departamento, b.totais, b.orcado, b.faltam)),
+    linhaDep("Total geral", t, fp.orcado, fp.faltam, "total"),
     ...parcial,
     { html: `<div class="espaco"></div>`, alt: 12 },
     linhaTotal("Total geral", t, g, colunas),

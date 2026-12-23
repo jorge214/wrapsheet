@@ -449,6 +449,8 @@ function upgradeProject(raw: any, id: string): ProjectState {
     // Lista FIXA de campos: o que não vier aqui perde-se na leitura (foi assim
     // que o código antigo apagava o `formato`). A marca da folha de exemplo:
     ...(raw.exemplo === true ? { exemplo: true } : {}),
+    // Dias da produção em que não se trabalhou (ver producao/diasPorPreencher.ts):
+    ...(Array.isArray(raw.diasTirados) && raw.diasTirados.length ? { diasTirados: raw.diasTirados } : {}),
     updatedAt: raw.updatedAt || new Date().toISOString(),
   };
 }

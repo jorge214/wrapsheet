@@ -14,6 +14,7 @@ import { codigoCompleto, codigoLegivel, normalizarCodigo } from "../codigos";
 import { useAcao, useLeitura, useProducao, type Leitura } from "../contexto";
 import { fmtPeriodo } from "../datas";
 import { folhaFechada, tecnicoPodeEnviar } from "../estados";
+import { podeSerAMesma } from "../nomes";
 import type { Convite, Ligacao, RegrasHoras } from "../tipos";
 import { Aviso, Botao, Cabecalho, Campo, Carregar, Cartao, EstadoChip, Janela, Linha, LinkTexto, Pagina, RotuloSecao, useToast } from "../ui/pecas";
 import { lerParam, numero, Ponto, Texto } from "./comum";
@@ -118,11 +119,15 @@ function Acordo({ regras }: { regras: RegrasHoras }) {
 }
 
 function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite: Extract<Convite, { estado: "livre" }>; dados: Dados; leitura: Leitura<Dados> }) {
+  const { COLORS } = useTheme();
   const { repo, local, rotas, t, lang } = useProducao();
   const acao = useAcao();
   /** Aceite, mas a folha ainda não se criou: o botão só faz o que falta */
   const aceite = useRef<Ligacao | null>(null);
   const [faltaFolha, setFaltaFolha] = useState(false);
+  /** O convite está em nome de outra pessoa: pergunta-se antes de aceitar */
+  const [confirmar, setConfirmar] = useState<DadosFolhaNova | null>(null);
+  const nomeDe = (d: DadosFolhaNova) => ("novoPerfil" in d ? d.novoPerfil.nome : dados.perfis.find((p) => p.id === d.perfilId)?.nome)?.trim() ?? "";
 
   const entrar = (como: "entrar" | "criar_conta") =>
     acao.correr(async () => {
@@ -135,7 +140,7 @@ function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite:
       let l = aceite.current;
       if (!l) {
         const folhaId = local.novoIdFolha();
-        const r = await repo.aceitar(c.codigo, folhaId);
+        const r = await repo.aceitar(c.codigo, folhaId, nomeDe(d));
         if (r.estado !== "meu") return leitura.por({ ...dados, convite: r });
         // Já estava aceite (outro telemóvel, ou um pedido que parecia ter falhado)
         if (r.ligacao.folhaId !== folhaId && (await local.folha(r.ligacao.folhaId))) return leitura.recarregar();
@@ -151,6 +156,7 @@ function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite:
       aoAceitar?.();
       router.replace(rotas.minhaFolha(l.folhaId) as any);
     });
+  const pedir = (d: DadosFolhaNova) => (aceite.current || podeSerAMesma(c.nome, nomeDe(d)) ? aceitar(d) : setConfirmar(d));
 
   return (
     <View>
@@ -162,6 +168,7 @@ function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite:
       <Texto pequeno>{t("convite.sobre_titulo")}</Texto>
       <Cabecalho titulo={c.producao.nome} subtitulo={`${c.producao.produtora} · ${fmtPeriodo(c.producao.inicio, c.producao.fim, lang)}`} />
       <Cartao style={{ paddingVertical: 6 }}>
+        {!!c.nome && <Linha rotulo={t("convite.para")} valor={c.nome} />}
         <Linha rotulo={t("convite.departamento")} valor={c.departamento} ultima={!c.funcao} />
         {!!c.funcao && <Linha rotulo={t("convite.funcao")} valor={c.funcao} ultima />}
       </Cartao>
@@ -182,7 +189,7 @@ function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite:
           botao={t(faltaFolha ? "convite.criar" : "convite.aceitar")}
           ocupado={acao.ocupado}
           erro={acao.erro && (faltaFolha ? `${t("convite.falhou_folha")} ${acao.erro}` : acao.erro)}
-          criar={aceitar}
+          criar={pedir}
         />
       ) : (
         <View style={{ marginTop: 22, gap: 10 }}>
@@ -192,6 +199,26 @@ function Livre({ convite: c, dados, leitura, aoAceitar }: AoAceitar & { convite:
           <Botao titulo={t("convite.ja_tenho")} tipo="contorno" larguraToda desativado={acao.ocupado} onPress={() => entrar("entrar")} />
           <Texto pequeno>{t("convite.depois_voltas")}</Texto>
         </View>
+      )}
+      {confirmar && (
+        <Janela
+          titulo={t("convite.outra_titulo", { nome: c.nome ?? "" })}
+          onFechar={() => setConfirmar(null)}
+          botoes={
+            <>
+              <Botao titulo={t("comum.cancelar")} tipo="contorno" onPress={() => setConfirmar(null)} />
+              <Botao
+                titulo={t("convite.outra_sim")}
+                onPress={() => {
+                  setConfirmar(null);
+                  aceitar(confirmar);
+                }}
+              />
+            </>
+          }
+        >
+          <Texto cor={COLORS.text}>{nomeDe(confirmar) ? t("convite.outra_texto", { nome: nomeDe(confirmar), produtora: c.producao.produtora }) : t("convite.outra_sem_nome", { produtora: c.producao.produtora })}</Texto>
+        </Janela>
       )}
     </View>
   );

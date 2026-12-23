@@ -72,6 +72,9 @@ function CartaoProducao({ p }: { p: ProducaoResumo }) {
             {!!p.fechadaEm && <Etiqueta texto={`Fechada a ${fmtDiaDe(p.fechadaEm)}`} cor={COLORS.sub} icone="lock-closed-outline" />}
             {enviada > 0 && <Etiqueta texto={`${enviada} por aprovar`} cor={COLORS.text} cheia icone="paper-plane-outline" />}
             {devolvida > 0 && <Etiqueta texto={`${devolvida} por corrigir`} cor={COR.ambar} fundo={COR.ambarFundo} icone="return-down-back" />}
+            {!p.fechadaEm && !!p.recibosPorConfirmar && (
+              <Etiqueta texto={p.recibosPorConfirmar === 1 ? "1 recibo não bate com a folha" : `${p.recibosPorConfirmar} recibos não batem com a folha`} cor={COR.ambar} fundo={COR.ambarFundo} icone="alert-circle-outline" />
+            )}
             {aprovada > 0 && <Etiqueta texto={`${aprovada} por pagar`} cor={COR.verde} fundo={COR.verdeFundo} icone="cash-outline" />}
           </View>
         </View>
