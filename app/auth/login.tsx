@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -22,7 +22,10 @@ import { WrapSheetLogo } from "../../src/ui/WrapSheetLogo";
 
 export default function LoginScreen() {
   const { COLORS, mode } = useTheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Vem da página das produtoras (só web): o registo a seguir é o de produtora
+  const { area } = useLocalSearchParams();
+  const produtora = Platform.OS === "web" && area === "produtora";
   const { signIn } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -41,7 +44,7 @@ export default function LoginScreen() {
     }
   }, []);
 
-  useDepoisDeEntrar();
+  useDepoisDeEntrar(produtora);
 
   async function handleLogin() {
     if (!email.trim() || !password) return;
@@ -117,11 +120,18 @@ export default function LoginScreen() {
 
           <View style={s.divider} />
 
-          <Pressable onPress={() => router.push("/auth/register")} style={s.link}>
+          <Pressable onPress={() => router.push((produtora ? "/auth/register?area=produtora" : "/auth/register") as any)} style={s.link}>
             <Text style={s.linkText}>
               {t("auth_no_account")} <Text style={{ fontWeight: "900" }}>{t("auth_register_link")}</Text>
             </Text>
           </Pressable>
+
+          {/* A área da produtora só existe no site e em português */}
+          {Platform.OS === "web" && !produtora && i18n.language?.startsWith("pt") && (
+            <Pressable onPress={() => router.push("/produtoras" as any)} style={s.link} accessibilityRole="link">
+              <Text style={s.linkText}>És uma produtora? <Text style={{ fontWeight: "900" }}>Entra aqui</Text></Text>
+            </Pressable>
+          )}
 
           {/* Só no site: dentro da app do iPhone não se fala de outras plataformas (regra 2.3.10 da Apple) */}
           {Platform.OS === "web" && (

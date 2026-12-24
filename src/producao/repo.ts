@@ -5,7 +5,7 @@
 // ecrãs são os mesmos e não sabem com qual estão a falar.
 import type { Acao } from "./estados";
 import type {
-  Convite, Documento, Envio, FichaFaturacao, FolhaEnviada, Ligacao, Logos, Minhas, PessoaAnterior,
+  Convite, Documento, Envio, FichaFaturacao, FichaProdutora, FolhaEnviada, Ligacao, Logos, Minhas, PessoaAnterior,
   Producao, ProducaoResumo, RegrasHoras, TipoDespesa, TotaisEnvio,
 } from "./tipos";
 
@@ -71,6 +71,11 @@ export type NovaProducao = DadosProducao & {
 export type AlvoLugares = { departamentoId: string } | { nome: string; orcamento?: number | null };
 
 export interface RepoProdutora {
+  /** A ficha da produtora desta conta. null = ainda não tem */
+  minhaProdutora(): Promise<FichaProdutora | null>;
+  /** Cria a ficha, ou muda só os campos que vierem (logo null = tirar). Não
+   *  mexe nas produções que já existem. */
+  gravarProdutora(p: { nome?: string; nif?: string; logo?: string | null }): Promise<FichaProdutora>;
   lista(): Promise<ProducaoResumo[]>;
   /** null = não existe, ou não é desta conta */
   ver(id: string): Promise<Producao | null>;

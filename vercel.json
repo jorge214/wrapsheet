@@ -1,9 +1,13 @@
 {
-  "buildCommand": "npx expo export -p web && cp dist/+not-found.html dist/404.html",
+  "buildCommand": "npx expo export -p web && cp dist/+not-found.html dist/404.html && node scripts/pagina-produtoras.mjs",
   "outputDirectory": "dist",
   "framework": null,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/producoes", "destination": "/produtoras", "permanent": false },
+    { "source": "/producoes/:resto*", "destination": "/produtoras/:resto*", "permanent": false }
+  ],
   "rewrites": [
     {
       "source": "/projects/:id",
@@ -28,7 +32,7 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {
-      "source": "/(producoes|convite|enviar|faturar|faturacao)(.*)",
+      "source": "/(produtoras|convite|enviar|faturar|faturacao)(.*)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     }
   ],

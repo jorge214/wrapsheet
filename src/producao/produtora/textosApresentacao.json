@@ -1,0 +1,39 @@
+{
+  "seo": {
+    "titulo": "WrapSheet Produção: as folhas de horas da equipa num só sítio",
+    "descricao": "Para produtoras de cinema e publicidade. Convida os técnicos, recebe e aprova as folhas de horas, e exporta a folha da frente em PDF e Excel."
+  },
+  "titulo": "As folhas de horas da equipa, num só sítio.",
+  "resumo": "Para produtoras de cinema e publicidade. Convidas os técnicos, recebes e aprovas as folhas deles, e a folha da frente faz-se sozinha.",
+  "criar": "Criar conta de produtora",
+  "entrar": "Entrar",
+  "exemplo": "Ver um exemplo, sem criar conta",
+  "comoFunciona": "Como funciona",
+  "passos": [
+    { "titulo": "Crias a produção", "texto": "As datas, os departamentos, um lugar por técnico e as horas combinadas." },
+    { "titulo": "Mandas os convites", "texto": "Cada lugar tem um link. O técnico abre-o, preenche a folha dele na WrapSheet e envia-a." },
+    { "titulo": "Aprovas e exportas", "texto": "Aprovas cada folha ou devolves com uma nota. No fim, exportas tudo para a contabilidade." }
+  ],
+  "imagens": {
+    "frente": {
+      "titulo": "A folha da frente faz-se sozinha",
+      "texto": "O custo de cada técnico e de cada departamento, com o IVA e a retenção à parte. Se deres um orçamento, vês o desvio. Exporta em PDF e em Excel.",
+      "alt": "Folha da frente de uma produção inventada, com os técnicos por departamento e os totais"
+    },
+    "aprovar": {
+      "titulo": "Aprovar é ler uma folha e carregar num botão",
+      "texto": "Os dias, as horas extra e as despesas com a fotografia do documento. Se faltar alguma coisa, devolves com uma nota e o técnico recebe um email.",
+      "alt": "Folha de um técnico inventado, com os dias, os totais e os botões para aprovar ou devolver"
+    }
+  },
+  "legenda": "Exemplo com dados inventados.",
+  "quemVe": "Cada um vê só o que lhe diz respeito",
+  "garantias": [
+    "A produtora só vê o que cada técnico lhe envia, e nunca muda os valores de ninguém.",
+    "Um técnico não vê as folhas dos outros nem os orçamentos.",
+    "O NIF, a morada e o IBAN dos técnicos apagam-se 12 meses depois de a produção fechar.",
+    "A WrapSheet não faz pagamentos nem sugere valores: esses são sempre os que a equipa combinou."
+  ],
+  "comecar": "Começar",
+  "jaTecnico": "Já usas a WrapSheet como técnico? Entra com a mesma conta."
+}

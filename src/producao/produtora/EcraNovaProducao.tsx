@@ -15,8 +15,9 @@ import { chaveNome, DEPARTAMENTOS_SUGERIDOS, equipaHabitual, type PessoaHabitual
 import { Aviso, Botao, BotaoJuntar, Cabecalho, Campo, Cartao, Contador, estiloToque, Fila, Pagina, RotuloSecao, voltar } from "../ui/pecas";
 import { irAoPrimeiroErro } from "../ui/irAoErro";
 import { P } from "./comum";
+import { useFicha } from "./contextoFicha";
 import { CamposAcordo, CamposDados } from "./dados";
-import { comAUltima, comLugares, comPessoa, formVazio, lerDados, lerDepartamentos, lugarVazio, type DepForm, type ErrosDep, type FormDados } from "./formulario";
+import { comAFicha, comAUltima, comLugares, comPessoa, faltavaNaFicha, formVazio, lerDados, lerDepartamentos, lugarVazio, type DepForm, type ErrosDep, type FormDados } from "./formulario";
 import { EscolherLogos } from "./logos";
 import { EquipaHabitual, ListaLugares } from "./lugares";
 
@@ -26,6 +27,7 @@ export function EcraNovaProducao() {
   const largo = useIsWide();
   const anteriores = useLeitura(() => repo.lista(), "lista").dados;
   const pessoas = useLeitura(() => repo.equipa(), "equipa").dados ?? [];
+  const ficha = useFicha();
   const acao = useAcao();
 
   const [form, setForm] = useState<FormDados>(formVazio);
@@ -34,13 +36,16 @@ export function EcraNovaProducao() {
   const proxima = useRef(1);
   const mudar = (m: Partial<FormDados>) => setForm((f) => ({ ...f, ...m }));
 
-  // A produtora, o NIF e o acordo são quase sempre os da última produção: vêm
-  // escritos, se a pessoa não começou já a escrever outros
+  // A produtora, o NIF e o logótipo vêm da ficha, e o acordo da última produção,
+  // se a pessoa não começou já a escrever outros
   const ultima = [...(anteriores ?? [])].sort((a, b) => (b.criadaEm ?? b.inicio).localeCompare(a.criadaEm ?? a.inicio))[0];
   useEffect(() => {
-    if (ultima) setForm((f) => comAUltima(f, ultima));
+    setForm((f) => {
+      const g = ficha.dados ? comAFicha(f, ficha.dados) : f;
+      return ultima ? comAUltima(g, ultima) : g;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anteriores]);
+  }, [anteriores, ficha.dados?.id]);
 
   const dados = lerDados(form);
   const repetiu = !!ultima?.regras && !!dados.dados?.regras && (["heA", "heB", "descanso"] as const).every((k) => ultima.regras![k] === dados.dados!.regras[k]);
@@ -66,6 +71,10 @@ export function EcraNovaProducao() {
     const nova = { ...dados.dados, departamentos: lidos.departamentos };
     await acao.correr(async () => {
       const id = await repo.criar(nova);
+      const falta = ficha.dados && faltavaNaFicha(ficha.dados, nova);
+      // Se não der, a produção já está criada: o NIF volta a pedir-se na seguinte
+      if (falta) await repo.gravarProdutora(falta).catch(() => {});
+      void ficha.recarregar();
       router.replace(rotas.producao(id) as any); // o "Voltar" de lá vai para a lista, não para aqui
     });
   };

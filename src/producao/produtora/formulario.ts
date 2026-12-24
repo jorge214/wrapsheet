@@ -36,6 +36,33 @@ export const formVazio = (): FormDados => ({
   nome: "", produtora: "", nif: "", inicio: "", fim: "", agencia: "", cliente: "", logos: {}, heA: "", heB: "", descanso: "",
 });
 
+/** O que vem da ficha da produtora, sem passar por cima do que já se escreveu.
+ *  É uma cópia: mudar a ficha depois não muda esta produção. */
+export function comAFicha(f: FormDados, x: { nome: string; nif: string; logo?: string | null }): FormDados {
+  return {
+    ...f,
+    ...(f.produtora || f.nif ? {} : { produtora: x.nome, nif: x.nif }),
+    ...(f.logos.produtora || !x.logo ? {} : { logos: { ...f.logos, produtora: x.logo } }),
+  };
+}
+
+/** O que esta produção trouxe e a ficha ainda não tinha (o NIF, o logótipo):
+ *  guarda-se, para não o pedir outra vez. Só se for a mesma produtora. */
+export function faltavaNaFicha(x: { nome: string; nif: string; logo?: string | null }, d: Pick<DadosProducao, "produtora" | "nif" | "logos">): { nif?: string; logo?: string } | null {
+  if (chaveNome(x.nome) !== chaveNome(d.produtora)) return null;
+  const falta = { ...(!x.nif && d.nif ? { nif: d.nif } : {}), ...(!x.logo && d.logos?.produtora ? { logo: d.logos.produtora } : {}) };
+  return Object.keys(falta).length ? falta : null;
+}
+
+/** O nome e o NIF da produtora, prontos a gravar. O NIF pode ficar para depois. */
+export function lerFicha(f: { nome: string; nif: string }): { dados: { nome: string; nif: string } | null; erros: { nome?: string; nif?: string } } {
+  const erros = {
+    ...(f.nome.trim() ? {} : { nome: "Escreve o nome da produtora." }),
+    ...(nifErrado(f.nif) ? { nif: ERRO_NIF } : {}),
+  };
+  return { erros, dados: Object.keys(erros).length ? null : { nome: f.nome.trim(), nif: f.nif.trim() } };
+}
+
 /** O que vem da última produção, sem passar por cima do que já se escreveu. */
 export function comAUltima(f: FormDados, u: { produtora: string; nif: string; regras?: RegrasHoras }): FormDados {
   return {
@@ -52,6 +79,7 @@ export const formDe = (p: Producao): FormDados => ({
 
 export type ErrosDados = Partial<Record<"nome" | "produtora" | "nif" | "inicio" | "fim" | "heA" | "heB" | "descanso", string>>;
 
+const ERRO_NIF = "Este NIF está errado: o último algarismo não bate certo com os outros. Se for de outro país, escreve também a sigla (por exemplo, ES).";
 const ERRO_ACORDO = {
   heA: "Escreve um número inteiro entre 2 e 24.",
   heB: "Escreve um número inteiro, maior do que o da hora extra A e até 25.",
@@ -65,7 +93,7 @@ export function lerDados(f: FormDados, nifGravado?: string): { dados: DadosProdu
   const erros: ErrosDados = {};
   if (!f.nome.trim()) erros.nome = "Escreve o nome do filme ou do anúncio.";
   if (!f.produtora.trim()) erros.produtora = "Escreve o nome da produtora.";
-  if (nifErrado(f.nif) && f.nif !== nifGravado) erros.nif = "Este NIF está errado: o último algarismo não bate certo com os outros. Se for de outro país, escreve também a sigla (por exemplo, ES).";
+  if (nifErrado(f.nif) && f.nif !== nifGravado) erros.nif = ERRO_NIF;
   if (!dataValida(f.inicio)) erros.inicio = "Escolhe o primeiro dia.";
   if (!dataValida(f.fim)) erros.fim = "Escolhe o último dia.";
   else if (!erros.inicio && f.fim < f.inicio) erros.fim = "O último dia não pode ser antes do primeiro.";

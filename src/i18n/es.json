@@ -740,6 +740,7 @@
   "paywall_already_team": "Ya tienes el plan Equipo en esta cuenta. Gestiona la suscripción en Configuración › Suscripción.",
   "auth_delete_sub_note_play": "Eliminar la cuenta no cancela la suscripción de Google Play. Cancélala primero en la app Play Store, en Pagos y suscripciones › Suscripciones.",
   "auth_delete_sub_note": "Eliminar la cuenta no cancela la suscripción. Cancélala primero donde la contrataste.",
+  "auth_delete_producer_note": "También elimina la productora {{name}} y todas sus producciones ({{n}}), con las hojas que envió el equipo.",
   "plan_manage_cta": "Gestionar suscripción",
   "plan_manage_note_play": "Gestiona o cancela la suscripción en la app Play Store, en Pagos y suscripciones › Suscripciones.",
   "plan_manage_note_apple_device": "Te suscribiste en un iPhone o iPad: gestiona o cancela la suscripción en los ajustes de la App Store de ese dispositivo.",

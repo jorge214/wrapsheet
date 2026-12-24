@@ -67,6 +67,8 @@ const vazioParaNull = (s: string | undefined) => (s?.trim() ? s.trim() : null);
 
 export const repoSupabase: Repo = {
   // ── Produtora ──
+  minhaProdutora: () => rpc("producao_empresa"),
+  gravarProdutora: (p) => rpc("producao_empresa_gravar", { p }),
   lista: () => rpc("producao_lista"),
   // As folhas foram escritas por outras pessoas: ver folhaSegura.ts
   ver: async (id) => {

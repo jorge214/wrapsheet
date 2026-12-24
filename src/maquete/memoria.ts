@@ -17,11 +17,13 @@ import { ErroProducao, type CodigoErro, type Quem, type Repo } from "../producao
 import type { Despesa, Documento, Ligacao, LigacaoCancelada, Lugar, Producao, ProducaoResumo, ProducaoDoTecnico } from "../producao/tipos";
 import type { Profile } from "../storage/profile";
 import type { ProjectState } from "../storage/projects";
-import { folhasExemplo, perfisExemplo, producoesExemplo, type DepartamentoMem, type LugarMem, type ProducaoMem } from "./exemplos";
+import { empresaExemplo, folhasExemplo, perfisExemplo, producoesExemplo, type DepartamentoMem, type LugarMem, type ProducaoMem } from "./exemplos";
 
 type DocumentoMem = { doc: Documento; lugarId: string; tipo: "despesa" | "recibo"; enviado: boolean; uri: string };
 
 type Estado = {
+  /** A ficha da produtora (as produções são todas dela) */
+  empresa: { nome: string; nif: string; logo: string | null };
   producoes: ProducaoMem[];
   /** Códigos que já não servem: nunca mais se repetem */
   anulados: string[];
@@ -36,7 +38,7 @@ type Estado = {
 
 function inicial(): Estado {
   const producoes = producoesExemplo();
-  return { producoes, anulados: [], canceladas: [], documentos: {}, perfis: perfisExemplo(), folhas: folhasExemplo(producoes), comConta: true };
+  return { empresa: empresaExemplo(), producoes, anulados: [], canceladas: [], documentos: {}, perfis: perfisExemplo(), folhas: folhasExemplo(producoes), comConta: true };
 }
 
 export let S: Estado = inicial();
@@ -170,10 +172,21 @@ function limparPorEnviar(l: LugarMem): void {
 
 const semDono = { folhaId: undefined, aceiteEm: null, aceitePor: null } as const;
 
+const empresaParaFora = () => ({ id: "empresa", ...S.empresa, producoes: S.producoes.length, sozinha: true });
+
 // ─── As respostas ─────────────────────────────────────────────────────────────
 
 export const repoMemoria: Repo = {
   // ── Produtora ──
+  minhaProdutora: async () => empresaParaFora(),
+  gravarProdutora: async (p) => {
+    S.empresa = {
+      nome: "nome" in p ? (texto(p.nome, 120) ?? erro("dados_invalidos")) : S.empresa.nome,
+      nif: "nif" in p ? (texto(p.nif, 30) ?? "") : S.empresa.nif,
+      logo: "logo" in p ? (p.logo ?? null) : S.empresa.logo,
+    };
+    return empresaParaFora();
+  },
   lista: async () => S.producoes.map(resumo).map(copia).sort((a, b) => b.inicio.localeCompare(a.inicio)),
   ver: async (id) => {
     const p = S.producoes.find((x) => x.id === id);

@@ -742,6 +742,7 @@
   "paywall_already_team": "You already have the Team plan on this account. Manage the subscription in Settings › Subscription.",
   "auth_delete_sub_note_play": "Deleting your account doesn't cancel the Google Play subscription. Cancel it first in the Play Store app under Payments & subscriptions › Subscriptions.",
   "auth_delete_sub_note": "Deleting your account doesn't cancel the subscription. Cancel it first where you subscribed.",
+  "auth_delete_producer_note": "This also deletes the production company {{name}} and all its productions ({{n}}), including the timesheets the crew sent.",
   "plan_manage_cta": "Manage subscription",
   "plan_manage_note_play": "Manage or cancel the subscription in the Play Store app under Payments & subscriptions › Subscriptions.",
   "plan_manage_note_apple_device": "You subscribed on an iPhone or iPad: manage or cancel the subscription in the App Store settings on that device.",

@@ -226,6 +226,21 @@ export type PessoaAnterior = {
   fim: string;
 };
 
+// ─── A produtora ──────────────────────────────────────────────────────────────
+
+/** Os dados da empresa. Preenchem as produções novas; cada produção guarda a
+ *  sua cópia, por isso mudá-los não mexe no que já existe. */
+export type FichaProdutora = {
+  id: string;
+  nome: string;
+  nif: string;
+  logo?: string | null;
+  /** Quantas produções tem */
+  producoes: number;
+  /** Só esta conta: apagá-la apaga também a produtora e as produções */
+  sozinha: boolean;
+};
+
 // ─── Lado do técnico ──────────────────────────────────────────────────────────
 
 /** O que o técnico sabe da produção. Sem orçamentos nem outras pessoas. */

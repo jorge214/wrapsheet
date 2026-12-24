@@ -1,4 +1,4 @@
--- Teste da base de dados da WrapSheet Produção (migrações 0009–0015).
+-- Teste da base de dados da WrapSheet Produção (migrações 0009–0016).
 --
 -- Corre SÓ na base de TESTES (wrapsheet-dev), no editor de SQL ou pela API.
 -- Cria duas produtoras (P1, P2) e dois técnicos (T1, T2) inventados, faz o
@@ -59,7 +59,7 @@ do $teste$
 declare
   p1 uuid := gen_random_uuid(); p2 uuid := gen_random_uuid();
   t1 uuid := gen_random_uuid(); t2 uuid := gen_random_uuid();
-  prod uuid; outra uuid; j jsonb; v jsonb; tab text; e text;
+  prod uuid; outra uuid; emp uuid; soc uuid := gen_random_uuid(); j jsonb; v jsonb; tab text; e text;
   l1 uuid; l2 uuid; l3 uuid; c1 text; c2 text; c3 text; novo text;
   dep uuid; doc jsonb; desp uuid; i integer;
   folha jsonb := '{"formato":"publicidade","perfil":{"nome":"Ana Ribeiro","funcao":"Assistente","email":"ana@exemplo.pt","telefone":"910000001","nif":"200000001","iban":"PT50","condBoxes":[{"titulo":"x","texto":"y"}]},"projeto":{"filme":"FALSO","produtora":"FALSA","nifProdutora":"1","mes":11,"ano":2026},"dias":[{"data":"2026-11-23","inicio":"08:00","fim":"18:00"}],"tabela":{"salarioDia":300,"H_dia":11},"fiscal":{"IRS_percent":23,"IVA_percent":23},"notas":"segredo"}';
@@ -95,7 +95,8 @@ begin
 
   -- ── B. Ninguém escreve diretamente nas tabelas, nem a dona ──
   foreach tab in array array['producoes','producao_departamentos','producao_lugares','producao_codigos','producao_envios','producao_documentos',
-                             'producao_despesas','producao_recibos','producao_eventos','producao_emails','producao_tentativas','producao_ficheiros_apagar'] loop
+                             'producao_despesas','producao_recibos','producao_eventos','producao_emails','producao_tentativas','producao_ficheiros_apagar',
+                             'producao_empresas','producao_membros'] loop
     perform pg_temp.ok(pg_temp.erro('delete from public.' || tab) = 'sem_permissao', 'escrita direta (delete) em ' || tab);
     perform pg_temp.ok(pg_temp.erro('insert into public.' || tab || ' default values') = 'sem_permissao', 'escrita direta (insert) em ' || tab);
   end loop;
@@ -110,6 +111,33 @@ begin
   perform pg_temp.ok(pg_temp.erro('select public.producao_ligacao(''' || l1 || ''')') = 'sem_permissao', 'producao_ligacao fechada');
   perform pg_temp.ok(pg_temp.erro('select public.producao_avisar(''' || l1 || ''', ''paga'')') = 'sem_permissao', 'producao_avisar fechada');
   perform pg_temp.ok(pg_temp.erro('select public.producao_lugar_novo(''' || prod || ''', ''' || dep || ''', null, null)') = 'sem_permissao', 'producao_lugar_novo fechada');
+
+  -- ── B2. A produtora como entidade (0016) ──
+  -- A P1 criou a produção sem preencher a ficha (a web antiga faz isto)
+  j := public.producao_empresa();
+  emp := (j->>'id')::uuid;
+  perform pg_temp.ok(j->>'nome' = 'Maré Alta' and j->>'nif' = '500000000' and (j->>'producoes')::int = 1 and (j->>'sozinha')::boolean, 'criar uma produção sem ficha faz a ficha com os dados dela');
+  j := public.producao_empresa_gravar('{"nome":"  Maré  Alta Filmes ","nif":"500000001","logo":"data:image/png;base64,AAAA"}');
+  perform pg_temp.ok(j->>'nome' = 'Maré Alta Filmes' and j->>'logo' is not null and (j->>'id')::uuid = emp, 'gravar a ficha muda a mesma, não cria outra');
+  perform pg_temp.ok((select p.produtora = 'Maré Alta' and p.nif = '500000000' from public.producoes p where p.id = prod), 'mudar a ficha não mexe nas produções que já existem');
+  j := public.producao_empresa_gravar('{"nome":"Maré Alta"}');
+  perform pg_temp.ok(j->>'nif' = '500000001' and j->>'logo' is not null, 'só mudam as chaves que vierem');
+  perform pg_temp.ok(public.producao_empresa_gravar('{"logo":null}')->>'logo' is null, 'logo null tira o logótipo');
+  perform pg_temp.ok(pg_temp.erro($q$select public.producao_empresa_gravar('{"nome":"  "}')$q$) = 'dados_invalidos', 'ficha sem nome recusa');
+  perform pg_temp.ok(pg_temp.erro($q$select public.producao_empresa_gravar('{"logo":"javascript:alert(1)"}')$q$) = 'logotipo_invalido', 'ficha com um logótipo que não é imagem recusa');
+  perform pg_temp.ok(pg_temp.erro('select public.producao_empresa_nova(''' || p1 || ''', ''x'', '''', null)') = 'sem_permissao'
+    and pg_temp.erro('select public.producao_empresa_de(''' || p2 || ''')') = 'sem_permissao', 'as ajudas internas estão fechadas');
+  perform pg_temp.sou(null);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_empresa()') = 'sem_permissao' and pg_temp.erro('select public.producao_empresa_gravar(''{"nome":"x"}'')') = 'sem_permissao'
+    and pg_temp.erro('select * from public.producao_empresas') = 'sem_permissao', 'sem sessão não se chega às fichas');
+  perform pg_temp.sou(t1);
+  perform pg_temp.ok(public.producao_empresa() is null and pg_temp.conta('select 1 from public.producao_empresas') = 0 and pg_temp.conta('select 1 from public.producao_membros') = 0, 'um técnico não tem ficha nem vê as dos outros');
+  -- A P2 preenche a ficha antes de criar o que quer que seja
+  perform pg_temp.sou(p2);
+  perform pg_temp.ok(public.producao_empresa() is null, 'P2 começa sem ficha');
+  j := public.producao_empresa_gravar('{"nome":"Horizonte"}');
+  perform pg_temp.ok(j->>'nome' = 'Horizonte' and j->>'nif' = '' and (j->>'producoes')::int = 0 and (j->>'id')::uuid <> emp, 'P2 cria a sua, sem NIF');
+  perform pg_temp.ok(pg_temp.conta('select 1 from public.producao_empresas') = 1 and pg_temp.conta('select 1 from public.producao_membros') = 1, 'P2 só vê a sua ficha');
 
   -- ── C. Outra produtora não vê nada ──
   perform pg_temp.sou(p2);
@@ -126,6 +154,8 @@ begin
   perform pg_temp.ok(pg_temp.erro('select public.producao_fechar(''' || prod || ''')') = 'nao_encontrada' and pg_temp.erro('select public.producao_apagar(''' || prod || ''')') = 'nao_encontrada', 'P2 não fecha nem apaga');
   outra := public.producao_criar('{"nome":"Outra","produtora":"P2","inicio":"2026-11-01","fim":"2026-11-02","departamentos":[{"nome":"Arte"}]}');
   perform pg_temp.ok(pg_temp.erro('select public.producao_lugares_juntar(''' || outra || ''', ''' || dep || ''', null, ''[{}]'')') = 'nao_encontrada', 'P2 não junta lugares num departamento de outra produção');
+
+  perform pg_temp.ok((public.producao_empresa()->>'producoes')::int = 1 and public.producao_empresa()->>'nome' = 'Horizonte', 'P2: a produção nova fica na ficha que já tinha');
 
   -- ── D. Sem sessão: só abrir o convite ──
   perform pg_temp.sou(null);
@@ -388,7 +418,21 @@ begin
   perform pg_temp.servidor();
   delete from auth.users where id = t1;
   perform pg_temp.ok((select count(*) from public.producao_envios where lugar_id = l1) = 3 and (select tecnico from public.producao_lugares where id = l1) is null, 'apagar a conta do técnico: a produtora fica com o que recebeu');
+  -- Uma segunda conta na mesma produtora (ainda sem ecrãs: só a estrutura)
+  insert into auth.users (id, aud, role, email, raw_user_meta_data) values (soc, 'authenticated', 'authenticated', 'teste-soc@exemplo.invalid', '{"lang":"pt"}');
+  insert into public.producao_membros (empresa_id, user_id, papel) values (emp, soc, 'membro');
+  perform pg_temp.sou(soc);
+  perform pg_temp.ok(jsonb_array_length(public.producao_lista()) = 1 and public.producao_ver(prod) is not null and public.producao_envio_ver(l1, 3) is not null, 'a segunda conta vê as produções da produtora');
+  perform pg_temp.ok(pg_temp.erro('select public.producao_empresa_gravar(''{"nome":"x"}'')') = 'nao_encontrada', 'mas não muda a ficha');
+  perform pg_temp.ok(not (public.producao_empresa()->>'sozinha')::boolean, 'e a app sabe que já não é a única');
+  perform pg_temp.servidor();
   delete from auth.users where id = p1;
+  perform pg_temp.ok((select count(*) from public.producoes where id = prod and dono is null) = 1, 'apagar a conta de quem criou: com outra conta na produtora, as produções ficam');
+  perform pg_temp.sou(soc);
+  perform pg_temp.ok(jsonb_array_length(public.producao_lista()) = 1, 'e a outra conta continua a vê-las');
+  perform pg_temp.servidor();
+  delete from auth.users where id = soc;
+  perform pg_temp.ok((select count(*) from public.producao_empresas where id = emp) = 0 and (select count(*) from public.producao_empresas where nome = 'Horizonte') = 1, 'a última conta leva a produtora com ela, e só a dela');
   perform pg_temp.ok((select count(*) from public.producoes where id = prod) = 0 and (select count(*) from public.producao_codigos where codigo = c1) = 1, 'apagar a conta da produtora apaga tudo; o código não volta a ser usado');
 
   -- ── N. Adivinhar códigos ──

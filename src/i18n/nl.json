@@ -740,6 +740,7 @@
   "paywall_already_team": "Je hebt het Team-abonnement al op dit account. Beheer het abonnement via Instellingen › Abonnement.",
   "auth_delete_sub_note_play": "Je account verwijderen zegt het Google Play-abonnement niet op. Zeg het eerst op in de Play Store-app, onder Betalingen en abonnementen › Abonnementen.",
   "auth_delete_sub_note": "Je account verwijderen zegt het abonnement niet op. Zeg het eerst op waar je het hebt afgesloten.",
+  "auth_delete_producer_note": "Dit verwijdert ook het productiebedrijf {{name}} en alle producties ervan ({{n}}), met de urenstaten die de crew heeft gestuurd.",
   "plan_manage_cta": "Abonnement beheren",
   "plan_manage_note_play": "Beheer of zeg het abonnement op in de Play Store-app, onder Betalingen en abonnementen › Abonnementen.",
   "plan_manage_note_apple_device": "Je hebt op een iPhone of iPad een abonnement genomen: beheer of zeg het op via de App Store-instellingen op dat apparaat.",

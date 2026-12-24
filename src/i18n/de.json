@@ -740,6 +740,7 @@
   "paywall_already_team": "Du hast den Team-Plan bereits in diesem Konto. Verwalte das Abo unter Einstellungen › Abonnement.",
   "auth_delete_sub_note_play": "Das Löschen deines Kontos kündigt das Google-Play-Abo nicht. Kündige es zuerst in der Play Store-App unter Zahlungen und Abos › Abos.",
   "auth_delete_sub_note": "Das Löschen deines Kontos kündigt das Abo nicht. Kündige es zuerst dort, wo du es abgeschlossen hast.",
+  "auth_delete_producer_note": "Dabei werden auch die Produktionsfirma {{name}} und alle ihre Produktionen ({{n}}) gelöscht, samt den Stundenzetteln der Crew.",
   "plan_manage_cta": "Abo verwalten",
   "plan_manage_note_play": "Verwalte oder kündige das Abo in der Play Store-App unter Zahlungen und Abos › Abos.",
   "plan_manage_note_apple_device": "Du hast auf einem iPhone oder iPad abonniert: Verwalte oder kündige das Abo in den App-Store-Einstellungen dieses Geräts.",

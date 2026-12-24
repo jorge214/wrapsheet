@@ -20,6 +20,10 @@ export type Rotas = {
   inicio: string;
   producoes: string;
   nova: string;
+  /** A ficha da produtora */
+  produtora: string;
+  /** Só na app a sério: a maquete não tem conta */
+  definicoes?: string;
   producao: (id: string) => string;
   frente: (id: string, departamentoId?: string) => string;
   folha: (id: string, lugarId: string) => string;
@@ -39,11 +43,13 @@ const q = (s: string) => encodeURIComponent(s);
 
 export const ROTAS: Rotas = {
   inicio: "/projects",
-  producoes: "/producoes",
-  nova: "/producoes/nova",
-  producao: (id) => `/producoes/ver?id=${q(id)}`,
-  frente: (id, dep) => `/producoes/frente?id=${q(id)}${dep ? `&dep=${q(dep)}` : ""}`,
-  folha: (id, lugar) => `/producoes/folha?id=${q(id)}&lugar=${q(lugar)}`,
+  producoes: "/produtoras",
+  nova: "/produtoras/nova",
+  produtora: "/produtoras/produtora",
+  definicoes: "/produtoras/definicoes",
+  producao: (id) => `/produtoras/ver?id=${q(id)}`,
+  frente: (id, dep) => `/produtoras/frente?id=${q(id)}${dep ? `&dep=${q(dep)}` : ""}`,
+  folha: (id, lugar) => `/produtoras/folha?id=${q(id)}&lugar=${q(lugar)}`,
   convite: (codigo) => `/convite${codigo ? `?c=${q(codigo)}` : ""}`,
   linkConvite,
   minhaFolha: (id) => `/projects/${q(id)}`,

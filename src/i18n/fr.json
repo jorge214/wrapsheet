@@ -740,6 +740,7 @@
   "paywall_already_team": "Vous avez déjà le forfait Équipe sur ce compte. Gérez l'abonnement dans Paramètres › Abonnement.",
   "auth_delete_sub_note_play": "Supprimer votre compte ne résilie pas l'abonnement Google Play. Résiliez-le d'abord dans l'app Play Store, sous Paiements et abonnements › Abonnements.",
   "auth_delete_sub_note": "Supprimer votre compte ne résilie pas l'abonnement. Résiliez-le d'abord là où vous l'avez souscrit.",
+  "auth_delete_producer_note": "Cela supprime aussi la société de production {{name}} et toutes ses productions ({{n}}), avec les feuilles envoyées par l'équipe.",
   "plan_manage_cta": "Gérer l'abonnement",
   "plan_manage_note_play": "Gérez ou résiliez l'abonnement dans l'app Play Store, sous Paiements et abonnements › Abonnements.",
   "plan_manage_note_apple_device": "Vous vous êtes abonné sur un iPhone ou un iPad : gérez ou résiliez l'abonnement dans les réglages de l'App Store de cet appareil.",

@@ -5,6 +5,8 @@
 // vez depois de entrar.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { caminhoNovo } from "./areaRegras";
+
 const CHAVE = "destino:v1";
 /** Quem cria conta pode ter de ir ao email confirmar, e voltar no dia seguinte */
 const VALE_MS = 48 * 3600_000;
@@ -24,7 +26,7 @@ export async function usarDestino(): Promise<string | null> {
     if (!txt) return null;
     await AsyncStorage.removeItem(CHAVE);
     const { href, em } = JSON.parse(txt);
-    return destinoValido(href) && Date.now() - Number(em) < VALE_MS ? href : null;
+    return destinoValido(href) && Date.now() - Number(em) < VALE_MS ? caminhoNovo(href) : null;
   } catch {
     return null;
   }

@@ -1,18 +1,21 @@
 // app/(tabs)/index.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, router, useFocusEffect } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../src/auth/AuthContext";
 import i18n from "../../src/i18n/i18n";
+import { useArea } from "../../src/producao/area";
+import { getSettings } from "../../src/storage/appSettings";
 import { nomeParaMostrar } from "../../src/storage/passosRegras";
 import { getCurrentMonthSummary, MonthSummary } from "../../src/stats/monthSummary";
 import { belongsToProfile, getProject, listProjects } from "../../src/storage/projects";
 import { getActiveProfileId } from "../../src/storage/profile";
 import { useTheme } from "../../src/theme/ThemeProvider";
 import { HojeCartao } from "../../src/ui/HojeCartao";
+import { PaginaInicial } from "../../src/ui/PaginaInicial";
 import { usePrivacy } from "../../src/ui/privacy";
 import { PrimeirosPassos } from "../../src/ui/PrimeirosPassos";
 import { PrivacyToggle } from "../../src/ui/PrivacyToggle";
@@ -26,6 +29,15 @@ export default function HomeHub() {
   const { session, loading } = useAuth();
   const { versaoDados } = useSync();
   const isWide = useIsWide();
+  // Só na web: quem usa a área da produtora volta a abrir nela, e quem chega
+  // pela primeira vez (em português, sem sessão) escolhe técnico ou produtora.
+  const { area, pronta } = useArea();
+  const primeiraVisitaPossivel = Platform.OS === "web" && !session && !!i18n.language?.startsWith("pt");
+  const [visto, setVisto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!primeiraVisitaPossivel) return;
+    getSettings().then((s) => setVisto(!!s.onboardingComplete)).catch(() => setVisto(true));
+  }, [primeiraVisitaPossivel]);
   // Modo privacidade: o número grande deste cartão é o que se vê primeiro ao
   // abrir a app — foi por causa dele que o modo foi pedido.
   const privacy = usePrivacy();
@@ -74,7 +86,7 @@ export default function HomeHub() {
     }, [session, versaoDados])
   );
 
-  if (loading) {
+  if (loading || (session && !pronta) || (primeiraVisitaPossivel && visto === null)) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator color={COLORS.accent} />
@@ -82,7 +94,8 @@ export default function HomeHub() {
     );
   }
 
-  if (!session) return <Redirect href="/auth/login" />;
+  if (!session) return primeiraVisitaPossivel && !visto ? <PaginaInicial /> : <Redirect href="/auth/login" />;
+  if (area === "produtora") return <Redirect href={"/produtoras" as any} />;
 
   // On tablet/desktop the sidebar already provides all navigation
   if (isWide) return <Redirect href="/projects" />;

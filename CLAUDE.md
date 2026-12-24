@@ -208,11 +208,24 @@ edições à mão há o `pre-commit` do git, instalado sozinho a cada `npm insta
 - **`round2` (engine.ts) arredonda o meio cêntimo para cima**, como as
   Finanças (`toPrecision(15)` antes do `Math.round`): sem isso, 512,30 × 25 %
   dava 128,07 em vez de 128,08. Os testes estão em `src/calc/arredondar.test.ts`.
-- **WrapSheet Produção** (`src/producao/`, migrações 0009–0015): as regras
+- **WrapSheet Produção** (`src/producao/`, migrações 0009–0017): as regras
   fiscais das despesas vivem só em `src/producao/fiscal.ts` (`REGRAS_FISCAIS`),
   e os estados da folha (aprovar/devolver/paga) em `src/producao/estados.ts` e
   no SQL `producao_decidir`. Mudar um sem o outro desalinha app e base.
   O mesmo vale para apagar: `podeApagarProducao` e o SQL `producao_apagar`.
+- **A área da produtora vive em `/produtoras`** (só web e português), com o
+  menu dela (`MolduraProdutora`); o `/producoes` antigo é um redirect do
+  `vercel.json`. As produções são da PRODUTORA (`producao_empresas` +
+  `producao_membros`, 0016), não da conta: qualquer regra nova de acesso passa por
+  `producao_minhas_empresas()`. Cada produção guarda a sua cópia do nome e do NIF.
+  Apagar a última conta de uma produtora apaga as produções dela.
+  O lado em que o site abre (`src/producao/area.ts`) é null para quem é só técnico,
+  e aí nada muda; nunca escrever nada para essas contas.
+- **`/produtoras` ainda está fora do Google**: o interruptor é o cabeçalho
+  `X-Robots-Tag` do `vercel.json` (para abrir, tirar só a página exata e deixar
+  `/produtoras/(.+)`). O título e o texto para os motores de busca são postos
+  depois da compilação por `scripts/pagina-produtoras.mjs`, a partir de
+  `textosApresentacao.json`, que é também o texto do ecrã.
 - **Uma folha de uma produção nasce SEM dias** (`nasceSemDias: true`). O
   `upgradeProject` inventa um dia de hoje a qualquer folha normal vazia; com esta
   marca não inventa, porque um dia inventado seria cobrado à produtora.

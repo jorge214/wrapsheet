@@ -23,8 +23,10 @@ import { useTranslation } from "react-i18next";
 
 import { useAuth } from "../auth/AuthContext";
 import { useLivePreview } from "../contexts/LivePreviewContext";
+import { marcarArea, useArea } from "../producao/area";
+import { eDaProdutora, eDoTecnico } from "../producao/areaRegras";
 import { guardarDestino } from "../producao/destino";
-import { getSettings } from "../storage/appSettings";
+import { completeOnboarding, getSettings } from "../storage/appSettings";
 import { useTheme } from "../theme/ThemeProvider";
 import { useSync } from "../sync/SyncProvider";
 import { InstallPrompt } from "./InstallPrompt";
@@ -54,7 +56,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { height } = useWindowDimensions();
   const { previewHtml, zoom, setActualZoom, clearPreview } = useLivePreview();
   const pathname = usePathname();
-  const { session, loading } = useAuth();
+  const { i18n } = useTranslation();
+  const { session, user, loading } = useAuth();
+  const { area } = useArea();
   const { primeiraEntrada, fecharPrimeiraEntrada } = useSync();
   const isProjectEditor = /^\/projects\/[^/]+$/.test(pathname);
   const showPreviewPanel = isWide && Platform.OS === "web" && !!previewHtml;
@@ -76,10 +80,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isConvite = pathname === "/convite";
   // Links de email e de outras pessoas (faturar, a produção…): sem sessão vão
   // direitos ao login, e depois de entrar voltam aqui.
-  const isLigacaoProducao = /^\/(enviar|faturar|faturacao|producoes)(\/|$)/.test(pathname);
-  // A área da produtora (só web) tem a sua própria entrada para quem não tem
-  // sessão, com «Criar conta» e «Entrar» (app/producoes/_layout.tsx).
-  const isEntradaProdutora = Platform.OS === "web" && !session && /^\/producoes(\/|$)/.test(pathname);
+  const isLigacaoProducao = /^\/(enviar|faturar|faturacao|produtoras)(\/|$)/.test(pathname);
+  // A área da produtora (só web) tem o seu próprio menu (MolduraProdutora), e
+  // para quem não tem sessão /produtoras é uma página pública, de apresentação
+  // (app/produtoras/_layout.tsx). Os endereços lá dentro pedem o login.
+  const isAreaProdutora = Platform.OS === "web" && eDaProdutora(pathname);
+  const isEntradaProdutora = Platform.OS === "web" && !session && pathname === "/produtoras";
+  // No site em português a primeira visita começa por "técnico ou produtora?"
+  // (PaginaInicial, em app/(tabs)/index.tsx); os slides vêm a seguir, só para o
+  // técnico. Na app e nas outras línguas, os slides são o começo.
+  const comPaginaInicial = Platform.OS === "web" && !!i18n.language?.startsWith("pt");
+  const isPaginaInicial = comPaginaInicial && !session && pathname === "/";
 
   // Primeira abertura: slides de introdução antes do login. Relê a flag a cada
   // navegação (depois do "Começar" fica true e não volta a aparecer). Os ecrãs
@@ -90,6 +101,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       .then((s) => setOnbComplete(!!s.onboardingComplete))
       .catch(() => setOnbComplete(true));
   }, [pathname]);
+  // Quem já entrou neste browser não volta a ver a página inicial: vai ao login
+  useEffect(() => {
+    if (comPaginaInicial && session && onbComplete === false) void completeOnboarding().then(() => setOnbComplete(true));
+  }, [comPaginaInicial, session, onbComplete]);
   // Guard global: sem sessão só se veem os ecrãs públicos. Os dados são locais,
   // por isso sem isto qualquer rota abria os projetos mesmo sem login.
   const isPublic =
@@ -109,9 +124,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (loading || arrancou.current) return;
     arrancou.current = true;
-    if (session || Platform.OS !== "web" || !(isLigacaoProducao || isProjectEditor)) return;
+    if (session || Platform.OS !== "web" || !(isLigacaoProducao || isProjectEditor) || isEntradaProdutora) return;
     void guardarDestino(window.location.pathname + window.location.search);
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Quem tem os dois lados e abre o do técnico: da próxima vez o site abre aqui.
+  // Quem nunca foi produtora (area null) fica como sempre esteve, sem nada escrito.
+  useEffect(() => {
+    if (user && area && eDoTecnico(pathname)) void marcarArea(user, "tecnico");
+  }, [pathname, user, area]);
 
   // Close the live PDF preview whenever we leave the project editor,
   // so it never lingers over other screens (Projects list, Archived, etc.).
@@ -173,11 +194,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     !isMaquete &&
     !isConvite &&
     !isLigacaoProducao &&
+    !isPaginaInicial &&
     pathname !== "/onboarding" &&
     pathname !== "/privacy" &&
     pathname !== "/terms"
   ) {
-    return <Redirect href="/onboarding" />;
+    return <Redirect href={comPaginaInicial ? "/" : "/onboarding"} />;
   }
   if (!loading && !session && !isPublic) return <Redirect href="/auth/login" />;
 
@@ -187,14 +209,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // folha abria e fechava logo ao forçar landscape).
   return (
     <View style={[styles.root, Platform.OS === "web" ? { height } : { flex: 1 }]}>
-      {isWide && !isAuthScreen && !isMaquete && !(isConvite && !session) && !isEntradaProdutora && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
+      {isWide && !isAuthScreen && !isMaquete && !(isConvite && !session) && !isAreaProdutora && !isPaginaInicial && <Sidebar raizRef={sidebarRef} escondida={peVisivel} />}
       <View ref={conteudoRef} style={styles.content} {...escondidoDosLeitores(peVisivel)}>
         <View style={isWide ? innerStyle : styles.contentInnerWide}>
           {children}
         </View>
       </View>
       {/* Convite para instalar a app (web, fora dos ecrãs de auth) */}
-      {Platform.OS === "web" && !isAuthScreen && !isMaquete && !isConvite && !isEntradaProdutora && <InstallPrompt />}
+      {Platform.OS === "web" && !isAuthScreen && !isMaquete && !isConvite && !isEntradaProdutora && !isPaginaInicial && <InstallPrompt />}
       {/* Contas novas: três perguntas e a primeira folha criada (por cima de
           qualquer ecrã; quem decide quando é o SyncProvider) */}
       <PrimeiraEntrada visible={peVisivel} onClose={fecharPrimeiraEntrada} />
@@ -228,7 +250,8 @@ function escondidoDosLeitores(escondido: boolean) {
 
 function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; escondida?: boolean }) {
   const { COLORS, mode } = useTheme();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const { area } = useArea();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const bp = useBreakpoint();
@@ -254,11 +277,6 @@ function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; esc
       route: "/profiles",
       match: "/profiles",
     },
-    // A área da produtora: só no site e só em português (src/producao). O
-    // rótulo diz para quem é, para um técnico não a tomar pelos projetos dele.
-    ...(Platform.OS === "web" && i18n.language?.startsWith("pt")
-      ? [{ label: "Para produtoras", icon: "business-outline", route: "/producoes", match: "/producoes" } as NavItem]
-      : []),
   ];
 
   const navSettings: NavItem = {
@@ -267,6 +285,9 @@ function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; esc
     route: "/settings",
     match: "/settings",
   };
+
+  // Só para quem tem os dois lados (na app do telemóvel a area é sempre null)
+  const navProdutora: NavItem = { label: "Mudar para produtora", icon: "swap-horizontal-outline", route: "/produtoras", match: "/produtoras" };
 
   return (
     <View
@@ -308,6 +329,7 @@ function Sidebar({ raizRef, escondida = false }: { raizRef?: React.Ref<any>; esc
 
       {/* ── Settings at bottom ────────────────────────────────────────── */}
       <View style={{ marginTop: 8 }}>
+        {area && <NavButton item={navProdutora} active={false} COLORS={COLORS} mode={mode} />}
         <NavButton
           item={navSettings}
           active={pathname.startsWith(navSettings.match)}

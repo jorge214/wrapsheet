@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, usePathname } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -28,6 +28,8 @@ import {
   type RcEntitlement,
 } from "../../src/lib/storeRules";
 import { supabase } from "../../src/lib/supabase";
+import { eDaProdutora } from "../../src/producao/areaRegras";
+import { repoSupabase } from "../../src/producao/repoSupabase";
 import { clearLocalUserData, forgetLastUser } from "../../src/storage/clearLocal";
 import { useTheme } from "../../src/theme/ThemeProvider";
 
@@ -35,6 +37,9 @@ export default function AccountScreen() {
   const { COLORS, mode } = useTheme();
   const { t, i18n } = useTranslation();
   const { user, signOut } = useAuth();
+  // Este ecrã também abre dentro da área da produtora (app/produtoras/conta.tsx)
+  const naProdutora = eDaProdutora(usePathname());
+  const saida = (naProdutora ? "/produtoras" : "/auth/login") as any;
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -97,7 +102,7 @@ export default function AccountScreen() {
     await clearLocalUserData();
     await forgetLastUser();
     await signOut();
-    router.replace("/auth/login");
+    router.replace(saida);
   }
 
   // Popup próprio (não o confirm() do browser): a app instalada do Chrome
@@ -106,8 +111,26 @@ export default function AccountScreen() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  function handleDeleteAccount() {
+  // Quem é a única pessoa de uma produtora leva-a consigo, com as produções:
+  // tem de o saber antes. Os outros não veem nada (nem se a rede falhar).
+  const [avisoProdutora, setAvisoProdutora] = useState<string | null>(null);
+  async function lerAvisoProdutora(): Promise<string | null> {
+    const p = await Promise.race([
+      repoSupabase.minhaProdutora().catch(() => null),
+      new Promise<null>((res) => setTimeout(() => res(null), 4000)),
+    ]);
+    if (!p?.sozinha || !p.producoes) return null;
+    return t("auth_delete_producer_note", {
+      name: p.nome,
+      n: p.producoes,
+      defaultValue: "Apaga também a produtora {{name}} e todas as produções dela ({{n}}), com as folhas que a equipa enviou.",
+    });
+  }
+
+  async function handleDeleteAccount() {
+    const produtora = await lerAvisoProdutora();
     if (Platform.OS === "web") {
+      setAvisoProdutora(produtora);
       setDeleteError(null);
       setConfirmDeleteOpen(true);
       return;
@@ -140,7 +163,7 @@ export default function AccountScreen() {
     }
     Alert.alert(
       t("auth_delete_account"),
-      extra ? `${t("auth_delete_account_confirm")}\n\n${extra}` : t("auth_delete_account_confirm"),
+      [t("auth_delete_account_confirm"), produtora, extra].filter(Boolean).join("\n\n"),
       buttons
     );
   }
@@ -164,13 +187,13 @@ export default function AccountScreen() {
     await clearLocalUserData();
     await forgetLastUser();
     await signOut();
-    router.replace("/auth/login");
+    router.replace(saida);
   }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <View style={s.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
+        <Pressable onPress={() => (naProdutora ? router.replace("/produtoras/definicoes" as any) : router.back())} hitSlop={10}>
           <Text style={s.backLink} numberOfLines={1}>‹ {t("back", { defaultValue: "Voltar" })}</Text>
         </Pressable>
         <Text style={[s.headerTitle, { flexShrink: 1, textAlign: "center" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t("account_title")}</Text>
@@ -188,8 +211,8 @@ export default function AccountScreen() {
           </View>
         </View>
 
-        {/* Subscrição */}
-        <View style={s.section}>
+        {/* Subscrição (a dos perfis: é do lado do técnico) */}
+        {!naProdutora && <View style={s.section}>
           <Text style={s.sectionLabel}>{t("account_section_subscription")}</Text>
           <View style={s.row}>
             <Ionicons name="star-outline" size={20} color={COLORS.sub} style={{ marginRight: 10 }} />
@@ -213,7 +236,7 @@ export default function AccountScreen() {
               <Text style={s.planBtnText}>{t("account_see_plans")}</Text>
             </Pressable>
           </View>
-        </View>
+        </View>}
 
         {/* Alterar password */}
         <View style={s.section}>
@@ -290,6 +313,7 @@ export default function AccountScreen() {
           <Pressable style={s.modalCard} onPress={() => {}}>
             <Text style={s.modalTitle}>{t("auth_delete_account")}</Text>
             <Text style={s.modalMsg}>{t("auth_delete_account_confirm")}</Text>
+            {avisoProdutora && <Text style={s.modalError}>{avisoProdutora}</Text>}
             {deleteError && <Text style={s.modalError}>{deleteError}</Text>}
             <Pressable
               style={({ pressed }) => [s.modalDeleteBtn, pressed && { opacity: 0.85 }, deleting && { opacity: 0.6 }]}

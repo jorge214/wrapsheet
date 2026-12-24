@@ -13,6 +13,7 @@ const rotas: Rotas = {
   inicio: "/maquete",
   producoes: "/maquete/producoes",
   nova: "/maquete/nova",
+  produtora: "/maquete/produtora",
   producao: (id) => `/maquete/producao?id=${q(id)}`,
   frente: (id, dep) => `/maquete/frente?id=${q(id)}${dep ? `&dep=${q(dep)}` : ""}`,
   folha: (id, lugar) => `/maquete/folha?id=${q(id)}&lugar=${q(lugar)}`,

@@ -20,7 +20,13 @@ const DONOS: { dono: DonoLogo; rotulo: string }[] = [
 
 /** `mudar` recebe uma função: escolher o ficheiro demora, e não pode apagar
  *  outro logótipo posto entretanto. */
-export function EscolherLogos({ logos, mudar }: { logos: Logos; mudar: (f: (antes: Logos) => Logos) => void }) {
+export function EscolherLogos({ logos, mudar, donos, nota }: {
+  logos: Logos;
+  mudar: (f: (antes: Logos) => Logos) => void;
+  /** Só estes (por omissão, os três) */
+  donos?: DonoLogo[];
+  nota?: string;
+}) {
   const { COLORS } = useTheme();
   const acao = useAcao();
   const por = (dono: DonoLogo, uri?: string) =>
@@ -36,7 +42,7 @@ export function EscolherLogos({ logos, mudar }: { logos: Logos; mudar: (f: (ante
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-        {DONOS.map(({ dono, rotulo }) => {
+        {DONOS.filter((x) => !donos || donos.includes(x.dono)).map(({ dono, rotulo }) => {
           const uri = logos[dono];
           return (
             <View key={dono} style={{ flexGrow: 1, flexBasis: 140, alignItems: "center", gap: 8, borderWidth: 1, borderColor: COLORS.border, borderRadius: 14, padding: 12 }}>
@@ -57,7 +63,7 @@ export function EscolherLogos({ logos, mudar }: { logos: Logos; mudar: (f: (ante
         })}
       </View>
       <Text accessibilityRole={acao.erro ? "alert" : undefined} style={{ color: acao.erro ? COLORS.danger : COLORS.sub, fontSize: 13, lineHeight: 18 }}>
-        {acao.erro ?? "Vão no cimo da folha da frente. Sem nenhum, vai o nome da produção. Podes pô-los ou trocá-los mais tarde."}
+        {acao.erro ?? nota ?? "Vão no cimo da folha da frente. Sem nenhum, vai o nome da produção. Podes pô-los ou trocá-los mais tarde."}
       </Text>
     </View>
   );

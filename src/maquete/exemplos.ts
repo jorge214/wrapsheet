@@ -171,6 +171,8 @@ function logoExemplo(letras: string, nome: string, cor: string): string {
 
 const MARE_ALTA = { produtora: "Maré Alta Filmes", nif: "500 000 000" };
 const LOGO_MARE_ALTA = logoExemplo("MA", "Maré Alta", "#1f3a5f");
+/** A ficha da produtora da maquete */
+export const empresaExemplo = () => ({ nome: MARE_ALTA.produtora, nif: MARE_ALTA.nif, logo: LOGO_MARE_ALTA as string | null });
 
 const convidado = (id: string, codigo: string, p?: Pessoa, funcao?: string): LugarMem => ({
   id, codigo, estado: "convidado", nome: p?.nome ?? null, funcao: p?.funcao ?? funcao ?? null, envios: [],

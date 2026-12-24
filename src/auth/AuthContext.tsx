@@ -15,7 +15,8 @@ type AuthContextType = {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
   /** Devolve { error } ou { needsConfirmation: true } quando o Supabase exige confirmação por email */
-  signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
+  /** `area` só no registo da produtora (web): o site abre logo nesse lado */
+  signUp: (email: string, password: string, area?: "produtora") => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<string | null>;
 };
@@ -139,7 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return error ? error.message : null;
   }
 
-  async function signUp(email: string, password: string): Promise<{ error: string | null; needsConfirmation: boolean }> {
+  async function signUp(email: string, password: string, area?: "produtora"): Promise<{ error: string | null; needsConfirmation: boolean }> {
     const lang = i18n.language || "en";
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -148,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // A língua vai no link (a página de aterragem aplica-a) e nos
         // metadados do utilizador (os templates de email usam {{ .Data.lang }})
         emailRedirectTo: `${SITE_URL}/auth/login?confirmed=1&lang=${encodeURIComponent(lang)}`,
-        data: { lang },
+        data: { lang, ...(area ? { area } : {}) },
       },
     });
     if (error) return { error: error.message, needsConfirmation: false };

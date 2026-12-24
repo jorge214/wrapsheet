@@ -740,6 +740,7 @@
   "paywall_already_team": "Hai già il piano Squadra su questo account. Gestisci l'abbonamento in Impostazioni › Abbonamento.",
   "auth_delete_sub_note_play": "Eliminare l'account non annulla l'abbonamento Google Play. Annullalo prima nell'app Play Store, in Pagamenti e abbonamenti › Abbonamenti.",
   "auth_delete_sub_note": "Eliminare l'account non annulla l'abbonamento. Annullalo prima dove l'hai sottoscritto.",
+  "auth_delete_producer_note": "Elimina anche la casa di produzione {{name}} e tutte le sue produzioni ({{n}}), con i fogli inviati dalla troupe.",
   "plan_manage_cta": "Gestisci abbonamento",
   "plan_manage_note_play": "Gestisci o annulla l'abbonamento nell'app Play Store, in Pagamenti e abbonamenti › Abbonamenti.",
   "plan_manage_note_apple_device": "Ti sei abbonato su iPhone o iPad: gestisci o annulla l'abbonamento nelle impostazioni dell'App Store di quel dispositivo.",

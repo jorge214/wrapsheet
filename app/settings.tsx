@@ -11,6 +11,7 @@ import { useAuth } from "../src/auth/AuthContext";
 import { getMaxProfiles } from "../src/lib/entitlements";
 import { showsTeamPlan, storeAware } from "../src/lib/storeRules";
 import { getPreset } from "../src/constants/countryPresets";
+import { useArea } from "../src/producao/area";
 import { getSettings } from "../src/storage/appSettings";
 import { canInstall, detectBrowser, isStandalone, promptInstall } from "../src/ui/pwaInstall";
 import {
@@ -31,6 +32,7 @@ export default function SettingsScreen() {
   const { COLORS } = useTheme();
   const { t, i18n } = useTranslation();
   const isWide = useIsWide();
+  const { area } = useArea();
   const { user } = useAuth();
 
   const [regionCode, setRegionCode] = React.useState<string>("pt");
@@ -389,20 +391,6 @@ export default function SettingsScreen() {
           </Section>
         )}
 
-        {/* A área da produtora (src/producao): só no site e em português. Num
-            ecrã largo está na barra lateral; no telemóvel é por aqui. */}
-        {Platform.OS === "web" && !isWide && i18n.language?.startsWith("pt") && (
-          <Section title="WrapSheet Produção" COLORS={COLORS}>
-            <Pressable onPress={() => router.push("/producoes" as any)} style={[ss.row, { borderColor: COLORS.border }]}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={[ss.rowLabel, { color: COLORS.text }]}>Para produtoras</Text>
-                <Text style={[ss.rowSub, { color: COLORS.sub }]}>Junta as folhas da equipa numa só folha da frente.</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
-            </Pressable>
-          </Section>
-        )}
-
         {/* Ajuda e Legal */}
         <Section title={t("settings_section_help", { defaultValue: "Ajuda e Informações" })} COLORS={COLORS}>
           <Pressable
@@ -425,6 +413,13 @@ export default function SettingsScreen() {
             <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
           </Pressable>
         </Section>
+
+        {/* A área da produtora (src/producao): só no site e em português */}
+        {Platform.OS === "web" && (area || i18n.language?.startsWith("pt")) && (
+          <Pressable onPress={() => router.push("/produtoras" as any)} accessibilityRole="link" style={{ alignSelf: "center", padding: 10 }}>
+            <Text style={{ color: COLORS.sub, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" }}>{area ? "Mudar para produtora" : "Usar como produtora"}</Text>
+          </Pressable>
+        )}
 
         <Text style={[ss.version, { color: COLORS.sub }]}>
           {/* a versão do app.json (estava "1.0.0" fixo nas traduções). No telemóvel, a

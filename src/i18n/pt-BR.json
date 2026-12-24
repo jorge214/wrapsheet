@@ -740,6 +740,7 @@
   "paywall_already_team": "Você já tem o plano Equipe nesta conta. Gerencie a assinatura em Configurações › Assinatura.",
   "auth_delete_sub_note_play": "Excluir a conta não cancela a assinatura do Google Play. Cancele-a primeiro no app Play Store, em Pagamentos e assinaturas › Assinaturas.",
   "auth_delete_sub_note": "Excluir a conta não cancela a assinatura. Cancele-a primeiro onde você a fez.",
+  "auth_delete_producer_note": "Também exclui a produtora {{name}} e todas as produções dela ({{n}}), com as folhas que a equipe enviou.",
   "plan_manage_cta": "Gerenciar assinatura",
   "plan_manage_note_play": "Gerencie ou cancele a assinatura no app Play Store, em Pagamentos e assinaturas › Assinaturas.",
   "plan_manage_note_apple_device": "Você assinou no iPhone ou iPad: gerencie ou cancele a assinatura nos Ajustes da App Store desse dispositivo.",

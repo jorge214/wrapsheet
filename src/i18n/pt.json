@@ -742,6 +742,7 @@
   "paywall_already_team": "Já tens o plano Equipa nesta conta. Gere a subscrição em Definições › Subscrição.",
   "auth_delete_sub_note_play": "Apagar a conta não cancela a subscrição do Google Play. Cancela-a primeiro na app Play Store, em Pagamentos e subscrições › Subscrições.",
   "auth_delete_sub_note": "Apagar a conta não cancela a subscrição. Cancela-a primeiro onde a fizeste.",
+  "auth_delete_producer_note": "Apaga também a produtora {{name}} e todas as produções dela ({{n}}), com as folhas que a equipa enviou.",
   "plan_manage_cta": "Gerir subscrição",
   "plan_manage_note_play": "Gere ou cancela a subscrição na app Play Store, em Pagamentos e subscrições › Subscrições.",
   "plan_manage_note_apple_device": "Subscreveste no iPhone ou iPad: gere ou cancela a subscrição nas Definições da App Store desse dispositivo.",

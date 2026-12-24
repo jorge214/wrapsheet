@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { REGRAS_PADRAO } from "../regras";
 import type { Producao } from "../tipos";
-import { comAUltima, comLugares, comPessoa, formDe, formVazio, lerDados, lerDepartamentos, lugarVazio, oQueSeMudou } from "./formulario";
+import { comAFicha, comAUltima, comLugares, comPessoa, faltavaNaFicha, formDe, formVazio, lerDados, lerFicha, lerDepartamentos, lugarVazio, oQueSeMudou } from "./formulario";
 
 const p: Producao = {
   id: "x", nome: "Doce Lua", produtora: "Maré Alta Filmes", nif: "500 000 000", inicio: "2026-11-23", fim: "2026-11-27",
@@ -82,5 +82,29 @@ describe("os departamentos", () => {
   it("orçamento vazio é sem orçamento; mal escrito é erro", () => {
     expect(lerDepartamentos([dep(1, "Som"), dep(2, "Arte", "3.200,50")]).departamentos).toMatchObject([{ nome: "Som", orcamento: null }, { nome: "Arte", orcamento: 3200.5 }]);
     expect(lerDepartamentos([dep(1, "Som", "3200.50")]).erros[1].orcamento).toBeTruthy();
+  });
+});
+
+describe("a ficha da produtora", () => {
+  const ficha = { nome: "Maré Alta Filmes", nif: "500 000 000", logo: "data:a" };
+  it("preenche a produção nova, sem passar por cima do que se escreveu", () => {
+    expect(comAFicha(formVazio(), ficha)).toMatchObject({ produtora: "Maré Alta Filmes", nif: "500 000 000", logos: { produtora: "data:a" } });
+    expect(comAFicha({ ...formVazio(), produtora: "Outra", logos: { produtora: "data:z", cliente: "data:c" } }, ficha)).toMatchObject({ produtora: "Outra", nif: "", logos: { produtora: "data:z", cliente: "data:c" } });
+    expect(comAFicha(formVazio(), { nome: "Maré Alta Filmes", nif: "", logo: null }).logos.produtora).toBeUndefined();
+  });
+  it("a ficha manda sobre a última produção, que só traz o acordo", () => {
+    const u = { produtora: "Nome Antigo", nif: "999 999 990", regras: { heA: 11, heB: 17, descanso: 10.5 } };
+    expect(comAUltima(comAFicha(formVazio(), ficha), u)).toMatchObject({ produtora: "Maré Alta Filmes", nif: "500 000 000", heA: "11" });
+  });
+  it("o nome é obrigatório; o NIF pode ficar para depois, mas não errado", () => {
+    expect(lerFicha({ nome: "  ", nif: "" }).erros).toEqual({ nome: expect.any(String) });
+    expect(lerFicha({ nome: " Maré Alta ", nif: "" }).dados).toEqual({ nome: "Maré Alta", nif: "" });
+    expect(lerFicha({ nome: "Maré Alta", nif: "500 000 001" })).toMatchObject({ dados: null, erros: { nif: expect.any(String) } });
+  });
+  it("o que a produção trouxe de novo passa à ficha, se for a mesma produtora", () => {
+    const d = { produtora: "mare alta filmes", nif: "500 000 000", logos: { produtora: "data:a" } };
+    expect(faltavaNaFicha({ nome: "Maré Alta Filmes", nif: "", logo: null }, d)).toEqual({ nif: "500 000 000", logo: "data:a" });
+    expect(faltavaNaFicha(ficha, d)).toBeNull();
+    expect(faltavaNaFicha({ nome: "Outra", nif: "", logo: null }, d)).toBeNull();
   });
 });

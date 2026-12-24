@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -24,6 +24,10 @@ export default function RegisterScreen() {
   const { COLORS, mode } = useTheme();
   const { t } = useTranslation();
   const { signUp } = useAuth();
+  // Vem da página das produtoras (só web)
+  const { area } = useLocalSearchParams();
+  const produtora = Platform.OS === "web" && area === "produtora";
+  const login = (produtora ? "/auth/login?area=produtora" : "/auth/login") as any;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +36,7 @@ export default function RegisterScreen() {
   const [error, setError] = useState<string | null>(null);
   const [confirmSent, setConfirmSent] = useState(false);
 
-  useDepoisDeEntrar();
+  useDepoisDeEntrar(produtora);
 
   async function handleRegister() {
     if (!email.trim() || !password) return;
@@ -40,7 +44,7 @@ export default function RegisterScreen() {
     if (password.length < 6) { setError(t("auth_password_too_short")); return; }
     setLoading(true);
     setError(null);
-    const res = await signUp(email.trim(), password);
+    const res = await signUp(email.trim(), password, produtora ? "produtora" : undefined);
     if (res.error) { setError(res.error); setLoading(false); return; }
     if (res.needsConfirmation) {
       // Conta criada mas o Supabase exige confirmação por email antes do login
@@ -67,7 +71,7 @@ export default function RegisterScreen() {
             {t("auth_confirm_email_body", { defaultValue: "Enviámos-te um email de confirmação. Clica no link para ativares a conta e depois inicia sessão." })}
           </Text>
           <Pressable
-            onPress={() => router.replace("/auth/login")}
+            onPress={() => router.replace(login)}
             style={{ marginTop: 24, alignSelf: "center", borderWidth: 1, borderColor: COLORS.border, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 24 }}
           >
             <Text style={{ color: COLORS.text, fontWeight: "900" }}>{t("auth_login_title")}</Text>
@@ -88,7 +92,7 @@ export default function RegisterScreen() {
               (o ecrã de login tem-no; este ficava sem). */}
           <View style={s.topRow}>
             <Pressable
-              onPress={() => (router.canGoBack() ? router.back() : router.replace("/auth/login"))}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace(login))}
               hitSlop={8}
             >
               <Text style={s.backText}>‹ {t("auth_login_title")}</Text>
@@ -100,7 +104,7 @@ export default function RegisterScreen() {
             <WrapSheetLogo variant="lockup" size="lg" />
           </View>
 
-          <Text style={s.title}>{t("auth_register_title")}</Text>
+          <Text style={s.title}>{produtora ? "Criar conta de produtora" : t("auth_register_title")}</Text>
 
           {error && <Text style={s.errorText}>{error}</Text>}
 
