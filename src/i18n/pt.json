@@ -768,5 +768,11 @@
   "reminder_date_at": "{{dia}} às {{hora}}",
   "reminder_test": "Experimentar agora",
   "reminder_test_sent": "Daqui a 5 segundos chega uma notificação de teste. Podes sair da app para a veres.",
-  "reminder_none": "Nenhum lembrete agendado."
+  "reminder_none": "Nenhum lembrete agendado.",
+  "editor_cards": "Cartões",
+  "editor_table": "Tabela",
+  "cards_repeat": "Repetir no dia seguinte",
+  "cards_rates": "Salário e horas extra",
+  "cards_empty": "Esta folha ainda não tem dias. Acrescenta os que trabalhaste.",
+  "cards_rest": "Os teus dados, os impostos e as condições mudam-se em Tabela."
 }

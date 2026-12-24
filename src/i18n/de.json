@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} um {{hora}}",
   "reminder_test": "Jetzt testen",
   "reminder_test_sent": "In 5 Sekunden kommt eine Testbenachrichtigung. Du kannst die App verlassen, um sie zu sehen.",
-  "reminder_none": "Keine Erinnerung geplant."
+  "reminder_none": "Keine Erinnerung geplant.",
+  "editor_cards": "Karten",
+  "editor_table": "Tabelle",
+  "cards_repeat": "Am nächsten Tag wiederholen",
+  "cards_rates": "Gage und Überstunden",
+  "cards_empty": "Dieser Bogen hat noch keine Tage. Füge deine Arbeitstage hinzu.",
+  "cards_rest": "Deine Daten, Steuern und Bedingungen änderst du unter Tabelle."
 }

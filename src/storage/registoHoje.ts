@@ -912,8 +912,8 @@ export function aplicarAnulacao<P extends Folha>(p: P, a: Anulacao): { estado: "
   }
   if (indice < 0) return { estado: "alterado" };
   if (a.anterior == null) {
-    // Uma folha precisa de pelo menos um dia (como no editor)
-    if (p.dias.length <= 1) return { estado: "alterado" };
+    // Uma folha precisa de pelo menos um dia (como no editor), menos a de uma produção
+    if (p.dias.length <= 1 && (p as { nasceSemDias?: boolean }).nasceSemDias !== true) return { estado: "alterado" };
     return { estado: "ok", projeto: { ...p, dias: p.dias.filter((_, i) => i !== indice) }, indice };
   }
   const anterior = a.anterior;

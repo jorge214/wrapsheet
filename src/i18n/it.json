@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} alle {{hora}}",
   "reminder_test": "Prova ora",
   "reminder_test_sent": "Tra 5 secondi arriverà una notifica di prova. Puoi uscire dall'app per vederla.",
-  "reminder_none": "Nessun promemoria programmato."
+  "reminder_none": "Nessun promemoria programmato.",
+  "editor_cards": "Schede",
+  "editor_table": "Tabella",
+  "cards_repeat": "Ripeti il giorno dopo",
+  "cards_rates": "Paga e straordinari",
+  "cards_empty": "Questo foglio non ha ancora giorni. Aggiungi quelli in cui hai lavorato.",
+  "cards_rest": "I tuoi dati, le imposte e le condizioni si modificano in Tabella."
 }

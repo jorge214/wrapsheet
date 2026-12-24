@@ -16,6 +16,7 @@ import {
   Alert,
   AppState,
   Dimensions,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -85,11 +86,13 @@ import {
   saveProject,
 } from "../../src/storage/projects";
 import EditableSheet, { SHEET_W } from "../../src/ui/EditableSheet";
+import { CartoesDias } from "../../src/ui/CartoesDias";
+import { repetirDia } from "../../src/ui/cartoesRegras";
 import { MonthYearModal } from "../../src/ui/MonthYearModal";
 import { parseDataPT } from "../../src/export/dataPT";
 import { edicaoServeALinha } from "../../src/export/edicaoDaLinha";
 import { folhaFechada } from "../../src/producao/estados";
-import { folhaRecomecada } from "../../src/producao/folhaDoLugar";
+import { folhaRecomecada, podeFicarSemDias } from "../../src/producao/folhaDoLugar";
 import { CAMPOS_DA_PRODUCAO, folhaComDadosDaProducao, folhaSoParaVer } from "../../src/producao/folhaNoEditor";
 import { canceladaDaFolha, ligacaoDaFolha, useLigacoes } from "../../src/producao/ligacoes";
 import { DiasPorPreencher } from "../../src/producao/tecnico/DiasPorPreencher";
@@ -110,17 +113,6 @@ const COLORS = {
 const PAGE_X = 16;
 
 /* ---------- Helpers ---------- */
-function isValidTimeStr(v: string): boolean {
-  return parseTimeToMinutes(v) !== null;
-}
-
-/** Formata dígitos em HH:MM à medida que o utilizador escreve. "0800" -> "08:00". */
-function maskTime(v: string): string {
-  const digits = v.replace(/\D/g, "").slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return digits.slice(0, 2) + ":" + digits.slice(2);
-}
-
 /** dayjs a partir de uma string ISO (YYYY-MM-DD); null se inválida. */
 function parseISO(v?: string) {
   if (!v) return null;
@@ -247,6 +239,8 @@ export default function ProjectEditor() {
   const fechada = !!ligacao && folhaFechada(ligacao.estado);
   const ligadaRef = useRef<"nao" | "aberta" | "fechada">("nao");
   ligadaRef.current = fechada ? "fechada" : ligacao ? "aberta" : "nao";
+  const inicioProducaoRef = useRef<string | undefined>(undefined);
+  inicioProducaoRef.current = ligacao?.producao.inicio;
   const [faixaH, setFaixaH] = useState(0);
   const conformeLigada = (html: string) =>
     ligadaRef.current === "fechada" ? folhaSoParaVer(html) : ligadaRef.current === "aberta" ? folhaComDadosDaProducao(html) : html;
@@ -267,7 +261,6 @@ export default function ProjectEditor() {
     AsyncStorage.setItem("ui:rotateHintOff", "1").catch(() => {});
   };
   const [fsPreview, setFsPreview] = useState(false);
-  const [editForm, setEditForm] = useState(false);
   // Opções de exportação/impressão (orientação + tamanho da letra).
   // ATENÇÃO: hooks têm de ficar ANTES do early return de loading (regras dos
   // hooks) — declará-los mais abaixo deixava o ecrã branco ao carregar.
@@ -293,6 +286,13 @@ export default function ProjectEditor() {
   // O perfil tal como estava ao abrir o diálogo (para a confirmação desta folha)
   const donoNoDialogoRef = useRef<Partial<DadosFolha> | null>(null);
   const [editHtml, setEditHtml] = useState(false);
+  // Num telemóvel o editor abre em CARTÕES, um por dia; a tabela inteira fica a
+  // um toque, e a escolha é deste aparelho. (Tablet e computador: só a tabela.)
+  const [vista, setVista] = useState<"cartoes" | "tabela">("cartoes");
+  const emCartoes = isPhone && Math.min(winW, winH) < 600 && vista === "cartoes";
+  useEffect(() => {
+    AsyncStorage.getItem("ui:editorVista").then((v) => { if (v === "tabela") setVista("tabela"); }).catch(() => {});
+  }, []);
   // O mesmo, para quem decide fora do render (agendaUpload, o acordar da app)
   const editHtmlRef = useRef(false);
   editHtmlRef.current = editHtml;
@@ -302,7 +302,7 @@ export default function ProjectEditor() {
   const [editHtmlContent, setEditHtmlContent] = useState("");
   // Outro Modal aberto neste momento (ver o fim de abrirExportacao)
   const outroModalRef = useRef(false);
-  outroModalRef.current = menuOpen || monthPickerOpen || editHtml || showPreview || fsPreview || editForm;
+  outroModalRef.current = menuOpen || monthPickerOpen || editHtml || showPreview || fsPreview;
   const editIframeRef = useRef<any>(null);
   const editWebViewRef = useRef<any>(null);
 
@@ -501,12 +501,26 @@ export default function ProjectEditor() {
   // Fechar o editor: primeiro manda a folha gravar a célula que ainda está
   // aberta (a data/hora só se envia ao sair da célula — fechar com o teclado
   // aberto perdia o que se tinha escrito), e só depois desmonta.
-  function fecharEditor() {
+  function gravarCelulaAberta() {
+    Keyboard.dismiss(); // nos cartões, sair do campo é que grava a hora
     try {
       if (Platform.OS === "web") editIframeRef.current?.contentWindow?.postMessage({ type: "ws:flush" }, "*");
       else editWebViewRef.current?.injectJavaScript("window.__wsFlush && window.__wsFlush(); true;");
     } catch {}
+  }
+  function fecharEditor() {
+    gravarCelulaAberta();
     setTimeout(() => setEditHtml(false), 150);
+  }
+  function mudarVista(v: "cartoes" | "tabela") {
+    if (v === vista) return;
+    gravarCelulaAberta();
+    AsyncStorage.setItem("ui:editorVista", v).catch(() => {});
+    setTimeout(() => {
+      const p = projectRef.current;
+      if (v === "tabela" && p) setEditHtmlContent(buildEditSheet(p));
+      setVista(v);
+    }, 150);
   }
 
   // Carimbo da versão em que este ecrã se baseia (a que carregou ou gravou por
@@ -1160,6 +1174,12 @@ export default function ProjectEditor() {
       const minhas = [editIframeRef.current?.contentWindow, inlineSheetRef.current?.contentWindow].filter(Boolean);
       if (!src || !minhas.includes(src)) return;
     }
+    aplicarEdicao(d);
+  }
+
+  // Uma edição, venha da tabela (acima) ou dos cartões do telemóvel. Devolve o
+  // índice do dia acrescentado, para o cartão dele se abrir.
+  function aplicarEdicao(d: any): number | void {
     const p = projectRef.current;
     if (!p) return;
     if (d.type === "ws:ready") { postEditCalc(p); return; }
@@ -1179,6 +1199,13 @@ export default function ProjectEditor() {
     // o efeito da folha inline NÃO a recarregar (perdia o foco/scroll)
     sheetSelfEdit.current = true;
 
+    // Os cartões dizem o dia em que se tocou: se a lista mudou por fora e a
+    // linha já é de outro dia, não se remove nem se repete o errado
+    if (d.type !== "ws:edit" && d.dd != null && !edicaoServeALinha(p.dias, Number(d.i), d.dd)) {
+      sheetSelfEdit.current = false;
+      return;
+    }
+
     // Atualiza SÓ as linhas da tabela de dias (sem recarregar a folha — mantém
     // scroll, zoom e foco). A folha troca as <tr> via window.__wsSetRows.
     if (d.type === "ws:addDay") {
@@ -1189,7 +1216,7 @@ export default function ProjectEditor() {
       const nextDate =
         last?.data && dayjs(last.data).isValid()
           ? dayjs(last.data).add(1, "day").format("YYYY-MM-DD")
-          : dayjs().format("YYYY-MM-DD");
+          : inicioProducaoRef.current ?? dayjs().format("YYYY-MM-DD");
       // Os valores do dia novo (08:00–18:00, cinema 08:00–19:00, ajudas a 0 —
       // só entram quando negociadas —, horas extra sem override e, no cinema
       // da região PT, o feriado obrigatório marcado a dobrar) vivem num sítio
@@ -1205,7 +1232,7 @@ export default function ProjectEditor() {
       pushRows(next);
       marcarDia(next);
       // (o lembrete diário NÃO conta um dia acrescentado: nasce com as horas por omissão)
-      return;
+      return next.dias.length - 1;
     }
     if (d.type === "ws:toggleFolga" || d.type === "ws:toggleFeriado") {
       // Interruptores por linha da folha de cinema. Folga: mantém as horas que
@@ -1229,6 +1256,17 @@ export default function ProjectEditor() {
       pushRows(next);
       return;
     }
+    if (d.type === "ws:repeatDay") {
+      // Nos cartões: as mesmas horas na primeira data livre a seguir
+      const r = repetirDia(p, Number(d.i), (dia, data) =>
+        editarCampoDia({ ...semRegisto(dia as Dia), pago: false } as Dia, "data", data, isCinema(p) && regionCode === "pt"));
+      if (!r) { sheetSelfEdit.current = false; return; }
+      const next = semExemplo(r.p);
+      persist(next);
+      pushRows(next);
+      marcarDia(next);
+      return r.indice;
+    }
     if (d.type === "ws:dupDay") {
       const i = Number(d.i);
       const src = p.dias[i];
@@ -1246,7 +1284,8 @@ export default function ProjectEditor() {
     }
     if (d.type === "ws:removeDay") {
       const i = Number(d.i);
-      if (p.dias.length <= 1 || !p.dias[i]) return; // um projeto precisa de ≥1 dia
+      // Um projeto precisa de ≥1 dia, menos a folha de uma produção
+      if ((p.dias.length <= 1 && !podeFicarSemDias(p)) || !p.dias[i]) return;
       const next = semExemplo({ ...p, dias: p.dias.filter((_, ix) => ix !== i) });
       persist(next);
       pushRows(next);
@@ -1934,146 +1973,45 @@ export default function ProjectEditor() {
     );
   };
 
-  // Formulário de edição para telemóvel (tátil, sem tabela/zoom).
-  const renderMobileForm = () => {
+  // O editor do telemóvel: um cartão por dia. Cada campo segue por
+  // aplicarEdicao, o mesmo caminho das células da tabela.
+  const renderCartoes = () => {
     const p = project!;
-    const gs = getStrings(i18n.language, regionCode);
-    const L = (x: string) => x.replace(/\s*:$/, "");
-    const currency = getPreset(regionCode).currency;
-    const money = (n: number) => fmtMoney(Number(n) || 0, currency);
-    const curSym = getPreset(regionCode).currencySymbol;
-    const aj = p.tabela.ajudas ?? {};
-    const setTabela = (patch: any) => setP("tabela", { ...p.tabela, ...patch });
-    const setAj = (patch: any) => setP("tabela", { ...p.tabela, ajudas: { ...aj, ...patch } });
-    // Taxas efetivas (publicidade: salário/dia ÷ H_dia; cinema: semana ÷ 5 ÷ 10)
-    const RR = ratesFor(p.tabela as any);
-    const salaryGlobal = RR.salarioDia;
-    const vHEA = RR.rateHEA;
-    const vHEB = RR.rateHEB;
-    const vHR = RR.rateHR;
-
+    const R = ratesFor(p.tabela as any);
+    const preset = getPreset(regionCode);
     return (
-      <View>
-        <Section title={t("title_placeholder", { defaultValue: "Título" })}>
-          <Input value={p.projeto.titulo ?? ""} onChangeText={(v) => setP("projeto", { ...p.projeto, titulo: v })} placeholder={t("title_placeholder", { defaultValue: "Título" })} compact />
-        </Section>
-
-        <Section
-          title={L(gs.personalData)}
-          collapsible
-          defaultCollapsed
-        >
-          <Input label={L(gs.name)} value={p.perfil.nome} onChangeText={(v) => setP("perfil", { ...p.perfil, nome: v })} />
-          <Input label={L(gs.role)} value={p.perfil.funcao} onChangeText={(v) => setP("perfil", { ...p.perfil, funcao: v })} />
-          <Input label={L(gs.phone)} value={p.perfil.telefone} onChangeText={(v) => setP("perfil", { ...p.perfil, telefone: v })} />
-          <Input label={L(gs.email)} value={p.perfil.email} onChangeText={(v) => setP("perfil", { ...p.perfil, email: v })} />
-          <Input label={L(gs.nif)} value={p.perfil.nif ?? ""} onChangeText={(v) => setP("perfil", { ...p.perfil, nif: v })} />
-          <Input label={L(gs.iban)} value={p.perfil.iban ?? ""} onChangeText={(v) => setP("perfil", { ...p.perfil, iban: v })} />
-          <Input label={L(gs.swift)} value={p.perfil.swift ?? ""} onChangeText={(v) => setP("perfil", { ...p.perfil, swift: v })} />
-          <Input label={L(gs.companyLabel)} value={p.perfil.empresa ?? ""} onChangeText={(v) => setP("perfil", { ...p.perfil, empresa: v })} />
-        </Section>
-
-        <Section title={L(gs.productionSection)} collapsible defaultCollapsed>
-          <Input label={L(gs.film)} value={p.projeto.filme} onChangeText={(v) => setP("projeto", { ...p.projeto, filme: v })} />
-          <Input label={L(gs.productionLabel)} value={p.projeto.produtora} onChangeText={(v) => setP("projeto", { ...p.projeto, produtora: v })} />
-          <Input label={L(gs.productionNif)} value={p.projeto.nifProdutora ?? ""} onChangeText={(v) => setP("projeto", { ...p.projeto, nifProdutora: v })} />
-        </Section>
-
-        <Section title={t("fixed_conditions", { defaultValue: "Condições fixas (taxas)" })} collapsible defaultCollapsed>
-          <Grid2>
-            {isCinema(p) ? (
-              <Num label={`${L(gs.salary)} · ${getCinemaStrings(i18n.language, regionCode).weekWord} (${curSym})`} value={Number(p.tabela.salarioSemana ?? 0)} onChange={(n) => setTabela({ salarioSemana: n })} />
-            ) : (
-              <Num label={`${L(gs.salary)} (${curSym})`} value={salaryGlobal} onChange={(n) => setTabela({ salarioDia: n })} />
-            )}
-            <Num label={`${L(gs.overtimeA)} (${curSym}/h)`} value={vHEA} onChange={(n) => setTabela({ rateHEA: n })} />
-            <Num label={`${L(gs.overtimeB)} (${curSym}/h)`} value={vHEB} onChange={(n) => setTabela({ rateHEB: n })} />
-            <Num label={`${L(gs.recoveryHours)} (${curSym}/h)`} value={vHR} onChange={(n) => setTabela({ rateHR: n })} />
-            <Num label={`${L(gs.meal)} (${curSym})`} value={Number(aj.refeicao ?? 0)} onChange={(n) => setAj({ refeicao: n })} />
-            <Num label={`${L(gs.telephone)} (${curSym})`} value={Number(aj.telefone ?? 0)} onChange={(n) => setAj({ telefone: n })} />
-            <Num label={`${L(gs.vehicle)} (${curSym})`} value={Number(aj.viatura ?? 0)} onChange={(n) => setAj({ viatura: n })} />
-            <Num label={`${L(gs.material)} (${curSym})`} value={Number(aj.material ?? 0)} onChange={(n) => setAj({ material: n })} />
-            <Num label={`${L(gs.perDiem)} (${curSym})`} value={Number(aj.perDiem ?? 0)} onChange={(n) => setAj({ perDiem: n })} />
-          </Grid2>
-        </Section>
-
-        <Section title={t("days", { defaultValue: "Dias" })}>
-          {p.dias.map((d, i) => {
-            const c = calculos[i] ?? ({} as any);
-            return (
-              <View key={i} style={[ss.dayCard, d.pago && ss.dayCardPaid]}>
-                <View style={ss.dayHeader}>
-                  <Text style={ss.dayHeaderTitle}>
-                    {t("day", { defaultValue: "Dia" })} {i + 1}
-                    {d.data ? `  ·  ${formatDateDisplay(d.data, i18n.language)}` : ""}
-                  </Text>
-                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                    <Pressable onPress={() => updateDia(i, { pago: !d.pago } as any)} style={[ss.pagoChip, d.pago && ss.pagoChipOn]}>
-                      <Text style={[ss.pagoChipText, d.pago && ss.pagoChipTextOn]}>{d.pago ? "✓ " : ""}{t("paid", { defaultValue: "Pago" })}</Text>
-                    </Pressable>
-                    <Pressable onPress={() => duplicateDia(i)} style={({ pressed }) => [ss.pillGhost, pressed && { opacity: 0.85 }]}>
-                      <Text style={ss.pillGhostText}>⧉</Text>
-                    </Pressable>
-                    {p.dias.length > 1 && (
-                      <Pressable onPress={() => removeDia(i)} style={({ pressed }) => [ss.pillGhost, { borderColor: COLORS.danger }, pressed && { opacity: 0.85 }]}>
-                        <Text style={[ss.pillGhostText, { color: COLORS.danger }]}>✕</Text>
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-
-                <DateField label={L(gs.date)} value={d.data} onChangeText={(v) => updateDia(i, { data: v })} />
-                <Input label={L(gs.description)} value={d.descricao ?? ""} onChangeText={(v) => updateDia(i, { descricao: v })} />
-                <Grid3>
-                  <TimeField label={L(gs.start)} value={d.inicio} onChangeText={(v) => updateDia(i, { inicio: v })} />
-                  <TimeField label={L(gs.mealBreak)} value={d.refeicaoTrabalho} onChangeText={(v) => updateDia(i, { refeicaoTrabalho: v })} />
-                  <TimeField label={L(gs.end)} value={d.fim} onChangeText={(v) => updateDia(i, { fim: v })} />
-                </Grid3>
-                <Grid2>
-                  <Num label={t("transport_min", { defaultValue: "Transporte (min)" })} value={d.tempoTransporteMin ?? 0} onChange={(n) => updateDia(i, { tempoTransporteMin: Math.max(0, Math.round(n)) })} />
-                  <Input
-                    label={`${L(gs.salary)}/${t("day", { defaultValue: "dia" }).toLowerCase()} (${curSym})`}
-                    keyboardType="numeric"
-                    value={d.salarioDia != null ? String(d.salarioDia) : ""}
-                    placeholder={money(salaryGlobal)}
-                    onChangeText={(v) => updateDia(i, { salarioDia: v.trim() === "" ? undefined : Number(v.replace(",", ".")) || 0 } as any)}
-                  />
-                </Grid2>
-
-                <View style={ss.metricsRow}>
-                  <Metric label={L(gs.workHours)} value={minutesToHM(c.HT_min ?? 0)} />
-                  <Metric label={L(gs.restHours)} value={minutesToHM(c.HD_min ?? 0)} />
-                  <Metric label={L(gs.overtimeA)} value={`${((c.HEA_min ?? 0) / 60).toFixed(1)}h · ${money(c.HEA_valor ?? 0)}`} />
-                  <Metric label={L(gs.overtimeB)} value={`${((c.HEB_min ?? 0) / 60).toFixed(1)}h · ${money(c.HEB_valor ?? 0)}`} />
-                  <Metric label={L(gs.recoveryHours)} value={`${((c.HR_min ?? 0) / 60).toFixed(1)}h · ${money(c.HR_valor ?? 0)}`} />
-                  <Metric label={L(gs.total)} value={money(c.totalDia ?? 0)} highlight />
-                </View>
-              </View>
-            );
-          })}
-
-          <Pressable onPress={addDia} style={({ pressed }) => [ss.addRowBtn, pressed && { opacity: 0.85 }]}>
-            <Text style={ss.addRowText}>+ {t("add_day")}</Text>
-          </Pressable>
-        </Section>
-
-        <Section title={L(gs.notes)}>
-          <Input value={p.notas || ""} onChangeText={(v) => setP("notas", v)} multiline placeholder="…" compact />
-        </Section>
-
-        <Section title={L(gs.workConditions)}>
-          <Input value={p.condicoes || ""} onChangeText={(v) => setP("condicoes", v)} multiline placeholder="…" compact />
-        </Section>
-
-        <Section title={t("totals", { defaultValue: "Totais" })}>
-          <View style={ss.metricsRow}>
-            <Metric label={L(gs.gross)} value={money(totais.ValorBruto)} />
-            <Metric label={gs.irs} value={money(totais.IRS_valor)} />
-            <Metric label={gs.iva} value={money(totais.IVA_valor)} />
-            <Metric label={L(gs.net)} value={money(totais.ValorFinal)} highlight />
-          </View>
-        </Section>
-      </View>
+      <ScrollView
+        contentContainerStyle={{ padding: 14, paddingBottom: 200 }}
+        keyboardShouldPersistTaps="handled"
+        // Na web, "on-drag" fecha o teclado a cada deslize, até ao do próprio
+        // browser quando o teclado abre: o campo perdia o foco acabado de tocar
+        keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
+        automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
+      >
+        <CartoesDias
+          dias={p.dias}
+          calculos={calculos as any}
+          cinema={isCinema(p)}
+          salarioDia={R.salarioDia}
+          taxas={R}
+          salarioSemana={Number(p.tabela.salarioSemana) || 0}
+          notas={p.notas || ""}
+          simbolo={preset.currencySymbol}
+          lingua={i18n.language}
+          rotulos={getCinemaStrings(i18n.language, regionCode)}
+          t={(k, o) => String(t(k, o))}
+          dinheiro={(n) => fmtMoney(Number(n) || 0, preset.currency)}
+          soVer={fechada}
+          podeFicarVazia={podeFicarSemDias(p)}
+          editar={aplicarEdicao}
+          confirmarRemover={(dia, sim) => askConfirm(`${t("remove_day")} ${dia}`.trim(), t("remove_day_confirm"), sim, t("delete"), true)}
+          campoData={(valor, mudar, rotulo) => <DateField label={rotulo} value={valor} onChangeText={mudar} compact />}
+        />
+        <View style={[ss.mStatsPanel, { marginTop: 14 }]}>
+          <StatLine label={getStrings(i18n.language, regionCode).vb} value={fmtMoney(totais.ValorBruto, preset.currency)} />
+          <StatLine label={getStrings(i18n.language, regionCode).vf} value={fmtMoney(totais.ValorFinal, preset.currency)} strong last />
+        </View>
+      </ScrollView>
     );
   };
 
@@ -2432,40 +2370,6 @@ export default function ProjectEditor() {
         </SafeAreaView>
       </Modal>
 
-      {/* Editar (formulário tátil) — telemóvel */}
-      <Modal
-        animationType="slide"
-        visible={editForm}
-        onRequestClose={() => setEditForm(false)}
-      >
-        <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }}>
-          <View style={ss.previewHeader}>
-            <Text style={ss.previewTitle} numberOfLines={1}>
-              {nomeDoProjeto(project)}
-            </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Pressable
-                onPress={() => setShowPreview(true)}
-                hitSlop={10}
-                style={({ pressed }) => [ss.previewCloseBtn, pressed && { opacity: 0.7 }]}
-              >
-                <Text style={ss.previewCloseText}>👁 {t("view_sheet_short", { defaultValue: "Ver" })}</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setEditForm(false)}
-                hitSlop={12}
-                style={({ pressed }) => [ss.previewCloseBtn, pressed && { opacity: 0.7 }]}
-              >
-                <Text style={ss.previewCloseText}>✕ {t("close", { defaultValue: "Fechar" })}</Text>
-              </Pressable>
-            </View>
-          </View>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 200 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}>
-            {renderMobileForm()}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-
       {/* Editar no formato do PDF (iframe editável) — web */}
       <Modal
         animationType="slide"
@@ -2500,7 +2404,22 @@ export default function ProjectEditor() {
               </Pressable>
             </View>
           </View>
-          {isPhone && isPortrait && !rotateHintOff && (
+          {isPhone && Math.min(winW, winH) < 600 && (
+            <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 4, marginHorizontal: 14, marginBottom: 8, padding: 3, borderRadius: 12, backgroundColor: COLORS.border }}>
+              {(["cartoes", "tabela"] as const).map((v) => (
+                <Pressable
+                  key={v}
+                  onPress={() => mudarVista(v)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: vista === v }}
+                  style={{ flex: 1, minHeight: 36, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: vista === v ? COLORS.card : "transparent" }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: "800", color: COLORS.text }}>{t(v === "cartoes" ? "editor_cards" : "editor_table")}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {isPhone && isPortrait && !rotateHintOff && !emCartoes && (
             <View style={ss.rotateHintRow}>
               <Text style={[ss.rotateHint, { flex: 1 }]}>
                 {t("rotate_hint", { defaultValue: "Roda o telemóvel para a horizontal para veres a folha maior." })}
@@ -2510,7 +2429,7 @@ export default function ProjectEditor() {
               </Pressable>
             </View>
           )}
-          {Platform.OS === "web" ? (
+          {emCartoes ? renderCartoes() : Platform.OS === "web" ? (
             // @ts-ignore — iframe é web-only
             <iframe
               ref={editIframeRef}
@@ -2538,10 +2457,8 @@ export default function ProjectEditor() {
               style={{ flex: 1, backgroundColor: "#fff" }}
             />
           ) : (
-            // Fallback (WebView indisponível): formulário tátil
-            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 200 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}>
-              {renderMobileForm()}
-            </ScrollView>
+            // Sem WebView: os cartões
+            renderCartoes()
           )}
           {Platform.OS === "web" && renderExportDialog()}
         </SafeAreaView>
@@ -2681,28 +2598,6 @@ function MenuItem({
 }
 
 /* ---------- Grids ---------- */
-function Grid2({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={ss.gridRow}>
-      {React.Children.map(children, (child, i) => (
-        <View key={i} style={ss.col2}>
-          {child}
-        </View>
-      ))}
-    </View>
-  );
-}
-function Grid3({ children }: { children: React.ReactNode }) {
-  return (
-    <View style={ss.gridRow}>
-      {React.Children.map(children, (child, i) => (
-        <View key={i} style={ss.col3}>
-          {child}
-        </View>
-      ))}
-    </View>
-  );
-}
 // Miniatura nativa do Exportar PDF: a app mede a caixinha e encolhe uma
 // folha em tamanho real com transform do RN — o encaixe deixa de depender
 // do WKWebView, que informa mal a largura em frames pequenos.
@@ -2764,167 +2659,6 @@ function Grid4({ children }: { children: React.ReactNode }) {
 }
 
 /* ---------- Primitivos ---------- */
-function Section({
-  title,
-  children,
-  right,
-  collapsible,
-  defaultCollapsed,
-  summary,
-}: {
-  title: string;
-  children: React.ReactNode;
-  right?: React.ReactNode;
-  collapsible?: boolean;
-  defaultCollapsed?: boolean;
-  summary?: string;
-}) {
-  const [open, setOpen] = useState(!defaultCollapsed);
-  const showBody = collapsible ? open : true;
-  return (
-    <View style={ss.section}>
-      <View style={ss.sectionHeader}>
-        {collapsible ? (
-          <Pressable
-            onPress={() => setOpen((v) => !v)}
-            hitSlop={8}
-            style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 8 }}
-          >
-            <Text style={ss.sectionChevron}>{open ? "▾" : "▸"}</Text>
-            <Text style={ss.sectionTitle} numberOfLines={1}>{title}</Text>
-            {!open && summary ? (
-              <Text style={ss.sectionSummary} numberOfLines={1}>{summary}</Text>
-            ) : null}
-          </Pressable>
-        ) : (
-          <Text style={ss.sectionTitle}>{title}</Text>
-        )}
-        {right}
-      </View>
-      {showBody && children}
-    </View>
-  );
-}
-
-function Input({
-  label,
-  value,
-  onChangeText,
-  keyboardType,
-  multiline,
-  placeholder,
-  compact,
-}: {
-  label?: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  keyboardType?: "default" | "numeric";
-  multiline?: boolean;
-  placeholder?: string;
-  compact?: boolean;
-}) {
-  // Estado local + tracking de foco → mantém o cursor estável e não fica em branco
-  const [text, setText] = useState(value ?? "");
-  const focused = useRef(false);
-  useEffect(() => { if (!focused.current && (value ?? "") !== text) setText(value ?? ""); }, [value]);
-  return (
-    <View style={{ marginBottom: compact ? 0 : 8, flex: 1 }}>
-      {label ? <Text style={ss.label}>{label}</Text> : null}
-      <TextInput
-        style={[
-          ss.input,
-          { width: "100%" },
-          multiline && { minHeight: 90, textAlignVertical: "top" },
-        ]}
-        value={text}
-        onFocus={() => { focused.current = true; }}
-        onBlur={() => { focused.current = false; setText(value ?? ""); }}
-        onChangeText={(v) => { setText(v); onChangeText(v); }}
-        keyboardType={keyboardType}
-        multiline={multiline}
-        placeholder={placeholder}
-        placeholderTextColor={COLORS.sub}
-      />
-    </View>
-  );
-}
-
-function Num({
-  label,
-  value,
-  onChange,
-  compact,
-}: {
-  label?: string;
-  value: number;
-  onChange: (n: number) => void;
-  compact?: boolean;
-}) {
-  // Estado local: dá para apagar o "0" e escrever à vontade; normaliza ao sair
-  const [text, setText] = useState(String(value ?? 0));
-  const focused = useRef(false);
-  useEffect(() => {
-    if (!focused.current && Number(text.replace(",", ".")) !== Number(value)) setText(String(value ?? 0));
-  }, [value]);
-  return (
-    <View style={{ marginBottom: compact ? 0 : 8, flex: 1 }}>
-      {label ? <Text style={ss.label}>{label}</Text> : null}
-      <TextInput
-        style={[ss.input, { width: "100%" }]}
-        keyboardType="numeric"
-        value={text}
-        onFocus={() => { focused.current = true; }}
-        onBlur={() => { focused.current = false; setText(String(Number(text.replace(",", ".")) || 0)); }}
-        onChangeText={(v) => { setText(v); onChange(Number(v.replace(",", ".")) || 0); }}
-        placeholderTextColor={COLORS.sub}
-      />
-    </View>
-  );
-}
-
-/** Campo de hora com máscara HH:MM (teclado numérico) + validação inline. */
-function TimeField({
-  label,
-  value,
-  onChangeText,
-  invalid,
-  compact,
-  placeholder,
-}: {
-  label?: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  invalid?: boolean;
-  compact?: boolean;
-  placeholder?: string;
-}) {
-  const [text, setText] = useState(value ?? "");
-  const focused = useRef(false);
-  useEffect(() => { if (!focused.current) setText(value ?? ""); }, [value]);
-  const showError = invalid ?? (text.trim().length > 0 && !isValidTimeStr(text));
-  // Campo de texto (00:00, sem relógio). Edição dígito a dígito; formata ao sair.
-  const norm = (t: string) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
-    return m ? `${m[1].padStart(2, "0")}:${m[2]}` : maskTime(t);
-  };
-  return (
-    <View style={{ marginBottom: compact ? 0 : 8, flex: 1 }}>
-      {label ? <Text style={ss.label}>{label}</Text> : null}
-      <TextInput
-        style={[ss.input, { width: "100%" }, showError && ss.inputError]}
-        value={text}
-        onFocus={() => { focused.current = true; }}
-        onBlur={() => { focused.current = false; const n = norm(text); setText(n); onChangeText(n); }}
-        onChangeText={(v) => { setText(v); onChangeText(v); }}
-        keyboardType="numbers-and-punctuation"
-        placeholder={placeholder ?? "00:00"}
-        placeholderTextColor={COLORS.sub}
-        maxLength={5}
-      />
-    </View>
-  );
-}
-
 /** Campo de data com calendário (funciona igual na web/iOS/Android, sem dependências). */
 function DateField({
   label,
@@ -3066,23 +2800,6 @@ function CardStat({ k, v, big }: { k: string; v: string; big?: boolean }) {
     <View style={[ss.card, big && { borderColor: COLORS.text }]}>
       <Text style={ss.cardK}>{k}</Text>
       <Text style={[ss.cardV, big && { fontSize: 22 }]}>{v}</Text>
-    </View>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  highlight,
-}: {
-  label: string;
-  value: string;
-  highlight?: boolean;
-}) {
-  return (
-    <View style={[ss.metric, highlight && { borderColor: COLORS.text }]}>
-      <Text style={ss.metricK}>{label}</Text>
-      <Text style={ss.metricV}>{value}</Text>
     </View>
   );
 }

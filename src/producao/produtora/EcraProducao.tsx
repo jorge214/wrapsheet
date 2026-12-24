@@ -12,7 +12,7 @@ import { useIsWide } from "../../ui/useBreakpoint";
 import { situacaoRecibo } from "../contabilidade";
 import { useAcao, useLeitura, useProducao } from "../contexto";
 import { fmtData, fmtDataHora, fmtDiaDe, fmtPeriodo } from "../datas";
-import { folhaFechada, foraDoTotal } from "../estados";
+import { folhaFechada, foraDoTotal, podeApagarProducao } from "../estados";
 import { frenteDaProducao, nomeDoLugar, todosLugares, type FrenteDepartamento, type FrenteProducao, type LinhaFrente } from "../frente";
 import { lugaresEmFalta } from "../lembrete";
 import { aceitePorOutra } from "../nomes";
@@ -88,7 +88,7 @@ function PaginaProducao({ p, recarregar }: { p: Producao; recarregar: () => Prom
       />
       <View style={{ gap: 14 }}>
         <LogosProducao logos={p.logos} />
-        {fechada && <AvisoFechada p={p} recarregar={recarregar} />}
+        {fechada && <AvisoFechada p={p} recarregar={recarregar} apagar={podeApagarProducao(p) ? () => setAberta({ tipo: "apagar" }) : undefined} />}
         {!fechada && soConvites && (
           <Aviso icone="paper-plane-outline" titulo={t.lugares === 1 ? "Falta mandar o convite" : "Falta mandar os convites"} texto="Cada lugar já tem o seu link. Manda-o a cada pessoa: quando ela enviar a folha, aparece aqui.">
             <View style={{ marginTop: 8 }}>
@@ -135,7 +135,7 @@ function PaginaProducao({ p, recarregar }: { p: Producao; recarregar: () => Prom
 
 // ─── Fechada ──────────────────────────────────────────────────────────────────
 
-function AvisoFechada({ p, recarregar }: { p: Producao; recarregar: () => Promise<void> }) {
+function AvisoFechada({ p, recarregar, apagar }: { p: Producao; recarregar: () => Promise<void>; /** Só se der (podeApagarProducao) */ apagar?: () => void }) {
   const { COLORS } = useTheme();
   const { repo, rotas } = useProducao();
   const acao = useAcao();
@@ -159,7 +159,10 @@ function AvisoFechada({ p, recarregar }: { p: Producao; recarregar: () => Promis
         titulo={titulo}
         texto={`Os dados fiscais dos técnicos foram apagados a ${fmtDiaDe(p.dadosApagadosEm)}, como manda a proteção de dados. Ficaram os nomes, as funções, os dias e os totais. Já não se pode reabrir.`}
       >
-        <View style={{ flexDirection: "row", marginTop: 8 }}>{arquivo}</View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+          {arquivo}
+          {apagar && <Botao titulo="Apagar" icone="trash-outline" tipo="contorno" pequeno onPress={apagar} />}
+        </View>
         {erro}
       </Aviso>
     );
@@ -173,6 +176,7 @@ function AvisoFechada({ p, recarregar }: { p: Producao; recarregar: () => Promis
         <Botao titulo="Exportar" icone="download-outline" pequeno onPress={() => ir(rotas.frente(p.id))} />
         <Botao titulo="Reabrir" icone="lock-open-outline" tipo="contorno" pequeno ocupado={acao.ocupado} onPress={() => acao.correr(async () => { await repo.reabrir(p.id); await recarregar(); })} />
         {arquivo}
+        {apagar && <Botao titulo="Apagar" icone="trash-outline" tipo="contorno" pequeno onPress={apagar} />}
       </View>
       {erro}
     </Aviso>

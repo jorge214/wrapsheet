@@ -421,6 +421,8 @@ function upgradeProject(raw: any, id: string): ProjectState {
           refeicaoTrabalho: cleanTime(d.refeicaoTrabalho),
           jantarTrabalho: d.jantarTrabalho == null ? d.jantarTrabalho : cleanTime(d.jantarTrabalho),
         }))
+      : raw.nasceSemDias === true && Array.isArray(raw.dias)
+      ? [] // folha de uma produção ainda sem dias (ver producao/folhaDoLugar.ts)
       : [defaultDia(today)];
 
   return {
@@ -449,6 +451,8 @@ function upgradeProject(raw: any, id: string): ProjectState {
     // Lista FIXA de campos: o que não vier aqui perde-se na leitura (foi assim
     // que o código antigo apagava o `formato`). A marca da folha de exemplo:
     ...(raw.exemplo === true ? { exemplo: true } : {}),
+    // Folha de uma produção, que pode não ter dias (ver producao/folhaDoLugar.ts):
+    ...(raw.nasceSemDias === true ? { nasceSemDias: true } : {}),
     // Dias da produção em que não se trabalhou (ver producao/diasPorPreencher.ts):
     ...(Array.isArray(raw.diasTirados) && raw.diasTirados.length ? { diasTirados: raw.diasTirados } : {}),
     updatedAt: raw.updatedAt || new Date().toISOString(),

@@ -81,6 +81,14 @@ o ouvinte vivo — por isso `handleEditMessage` só aceita mensagens cujo
 `ev.source` é um dos iframes do próprio ecrã. Sem isso, o projeto anterior
 recebia (e enviava para a cloud) cada edição feita no novo.
 
+**No telemóvel o editor abre em CARTÕES** (`src/ui/CartoesDias.tsx`, um por dia;
+a tabela fica no separador ao lado, a escolha em `ui:editorVista`). Só quando o
+lado mais pequeno do ecrã tem menos de 600 px: tablets e computadores ficam com
+a tabela. Os cartões não fazem contas nem gravam: mandam a MESMA mensagem `ws:*`
+da célula, e `aplicarEdicao` (em `app/projects/[id].tsx`) aplica as duas. Na web
+nunca usar `keyboardDismissMode="on-drag"` à volta de campos: o React Native Web
+fecha o teclado a cada `scroll`, até ao que o browser faz ao abrir o teclado.
+
 **`persist` nunca grava a cópia do ecrã por cima de uma versão mais recente**:
 se o sync descarregou entretanto a versão do outro aparelho (PWA no Dock,
 app no fundo), aplica só a edição de agora por cima dela
@@ -200,7 +208,11 @@ edições à mão há o `pre-commit` do git, instalado sozinho a cada `npm insta
 - **`round2` (engine.ts) arredonda o meio cêntimo para cima**, como as
   Finanças (`toPrecision(15)` antes do `Math.round`): sem isso, 512,30 × 25 %
   dava 128,07 em vez de 128,08. Os testes estão em `src/calc/arredondar.test.ts`.
-- **WrapSheet Produção** (`src/producao/`, migrações 0009–0012): as regras
+- **WrapSheet Produção** (`src/producao/`, migrações 0009–0015): as regras
   fiscais das despesas vivem só em `src/producao/fiscal.ts` (`REGRAS_FISCAIS`),
   e os estados da folha (aprovar/devolver/paga) em `src/producao/estados.ts` e
   no SQL `producao_decidir`. Mudar um sem o outro desalinha app e base.
+  O mesmo vale para apagar: `podeApagarProducao` e o SQL `producao_apagar`.
+- **Uma folha de uma produção nasce SEM dias** (`nasceSemDias: true`). O
+  `upgradeProject` inventa um dia de hoje a qualquer folha normal vazia; com esta
+  marca não inventa, porque um dia inventado seria cobrado à produtora.

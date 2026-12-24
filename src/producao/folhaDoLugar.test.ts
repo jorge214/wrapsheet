@@ -8,8 +8,9 @@ import { calcProject } from "../calc/project";
 import { condBoxesFor } from "../storage/condDefaults";
 import { folhaLimpa } from "../storage/folhaLimpa";
 import type { ProjectState } from "../storage/projects";
+import { diasPorPreencher } from "./diasPorPreencher";
 import { diaTeste, fichaTeste, folhaTeste, tabelaTeste } from "./exemplosDeTeste";
-import { folhaComAcordo, folhaDoLugar, folhaRecomecada } from "./folhaDoLugar";
+import { folhaComAcordo, folhaDoLugar, folhaRecomecada, podeFicarSemDias, semDias } from "./folhaDoLugar";
 import { folhaParaEnvio, porEnviar } from "./folhaEnvio";
 import { totaisDoEnvio } from "./frente";
 import { REGRAS_PADRAO } from "./regras";
@@ -59,14 +60,27 @@ describe("a folha de um lugar aceite", () => {
   });
 });
 
+describe("a folha nasce sem dias", () => {
+  it("todos os dias da produção ficam por preencher, e não se paga nada", () => {
+    const f = semDias(folhaDoLugar(folha(), lugar));
+    expect(podeFicarSemDias(f)).toBe(true);
+    expect(podeFicarSemDias(folha())).toBe(false);
+    expect(diasPorPreencher(f, lugar.producao)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25"]);
+    expect(calcProject({ formato: "publicidade", dias: f.dias as any, tabela: f.tabela as any, fiscal: f.fiscal as any }).totais).toMatchObject({ ValorBruto: 0, ValorFinal: 0 });
+  });
+});
+
 describe("limpar uma folha ligada", () => {
-  it("volta a ser a folha de quando se aceitou: dados da produção, mês e primeiro dia", () => {
+  it("volta a ser a folha de quando se aceitou: dados da produção e mês, sem dias", () => {
     const cheia = folhaDoLugar(folha({ dias: [diaTeste({ data: "2026-11-24", inicio: "07:00", fim: "22:00" })] as ProjectState["dias"], notas: "com notas" }), lugar);
     const limpa = folhaLimpa(cheia, { descricao: "Filmagem", fiscal: cheia.fiscal });
     expect(limpa.projeto.filme).toBe(""); // limpar apaga os dados da produção
     const f = folhaRecomecada(limpa, lugar);
     expect(f.projeto).toMatchObject({ filme: "Spot", produtora: "Maré Alta", nifProdutora: "500000000", semana: "23 a 25 nov. 2026", mes: 11, ano: 2026 });
-    expect(f.dias.map((d) => d.data)).toEqual(["2026-11-23"]);
+    // Até 24/12/2026 voltava com o dia 23 já preenchido (um dia de salário que
+    // ninguém tinha marcado); mudado com o OK do Jorge
+    expect(f.dias).toEqual([]);
+    expect(diasPorPreencher(f, lugar.producao)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25"]);
     expect(f.notas).toBe("");
     expect(f.tabela.salarioDia).toBe(300);
   });

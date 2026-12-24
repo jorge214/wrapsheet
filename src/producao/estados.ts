@@ -12,7 +12,7 @@
 // Decisão de 16/12/2026 (pedido do Jorge): é a PRODUTORA que aprova, e só ela
 // reabre; pode marcar a folha como paga. Substitui a aprovação a dois das notas
 // de 15/12. Para voltar atrás: esta tabela e a da base de dados.
-import type { EstadoLugar, Lugar } from "./tipos";
+import type { EstadoLugar, Lugar, Producao } from "./tipos";
 
 export type Acao = "aprovar" | "devolver" | "retirar_devolucao" | "reabrir" | "pagar" | "anular_pagamento";
 
@@ -66,3 +66,15 @@ export const ROTULO_ESTADO: Record<EstadoLugar, string> = {
 
 /** Só se tira um lugar que ninguém aceitou e que não tem folha. */
 export const podeTirarLugar = (l: Pick<Lugar, "estado" | "envio">) => l.estado === "convidado" && !l.envio;
+
+/**
+ * A produtora pode apagar esta produção? Sem nenhuma folha, sempre. Com folhas,
+ * só depois de fechada e se nenhuma foi aprovada, paga ou tem recibo: esses são
+ * a prova do técnico tanto como dela, e aí arquiva-se (decisão de 24/12/2026).
+ * A valer decide a base de dados: producao_apagar, na migração 0015.
+ */
+export function podeApagarProducao(p: Pick<Producao, "fechadaEm" | "departamentos">): boolean {
+  const lugares = p.departamentos.flatMap((d) => d.lugares);
+  if (lugares.every((l) => !l.envio)) return true;
+  return !!p.fechadaEm && lugares.every((l) => !folhaFechada(l.estado) && !l.recibo);
+}

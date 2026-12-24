@@ -48,6 +48,20 @@ export function folhaDoLugar(p: ProjectState, l: Pick<Ligacao, "departamento" | 
   };
 }
 
+/**
+ * A folha sem dias: os da produção ficam todos "por preencher" (ver
+ * diasPorPreencher.ts). Até 24/12/2026 o primeiro nascia com 08:00–18:00, e
+ * quem não o trabalhou enviava-o como um dia pago sem dar por isso.
+ *
+ * A marca `nasceSemDias` vive só no blob: sem ela, ler uma folha sem dias dava
+ * um dia de hoje (upgradeProject, em storage/projects.ts). Uma app antiga que
+ * não a conhece continua a dar esse dia, que se vê e se apaga.
+ */
+export const semDias = <P extends Pick<ProjectState, "dias">>(p: P): P => ({ ...p, dias: [], nasceSemDias: true });
+
+/** Esta folha pode ficar sem dia nenhum? */
+export const podeFicarSemDias = (p: unknown): boolean => (p as { nasceSemDias?: unknown } | null | undefined)?.nasceSemDias === true;
+
 /** "Limpar projeto" numa folha ligada (storage/folhaLimpa.ts apagou os dados da
  *  produção com o resto): volta a ser a folha de quando se aceitou o convite. */
 export function folhaRecomecada(limpa: ProjectState, l: Pick<Ligacao, "departamento" | "funcao" | "producao">): ProjectState {
@@ -55,5 +69,5 @@ export function folhaRecomecada(limpa: ProjectState, l: Pick<Ligacao, "departame
   const { inicio } = l.producao;
   // Os dias tirados da lista também recomeçam
   delete (p as { diasTirados?: unknown }).diasTirados;
-  return { ...p, projeto: { ...p.projeto, ...mesDaProducao(inicio) }, dias: p.dias.map((d) => ({ ...d, data: inicio })) };
+  return semDias({ ...p, projeto: { ...p.projeto, ...mesDaProducao(inicio) } });
 }

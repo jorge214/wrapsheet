@@ -236,7 +236,7 @@ describe("orçado contra real", () => {
     expect(orcadoReal(undefined, 120)).toBeNull();
   });
 
-  it("faltam as folhas por chegar e as devolvidas; um convite cancelado e uma produção fechada já não", () => {
+  it("faltam as folhas por chegar e as devolvidas; um convite cancelado já não", () => {
     const folha = () => envioTeste(folhaTeste([dia10h("2026-11-23")], { salarioDia: 200 }));
     const deps = [
       { nome: "Imagem", orcamento: 1000, lugares: [
@@ -254,7 +254,11 @@ describe("orçado contra real", () => {
     expect(desvioParcial(fp.orcado!, fp.faltam)).toBe(true);
     expect(desvioParcial(orcadoReal(100, 200)!, 2)).toBe(false); // já passou: é certo
     expect(desvioParcial(fp.orcado!, 0)).toBe(false);
-    expect(frenteDaProducao(producaoTeste(deps, { fechadaEm: "2026-12-01T10:00" })).faltam).toBe(0);
+    // Fechar não faz chegar as folhas: continuam a faltar as mesmas 2 e o desvio
+    // fica parcial. (Até 24/12/2026 esperava-se 0; mudado com o OK do Jorge.)
+    const fechada = frenteDaProducao(producaoTeste(deps, { fechadaEm: "2026-12-01T10:00" }));
+    expect(fechada.faltam).toBe(2);
+    expect(desvioParcial(fechada.orcado!, fechada.faltam)).toBe(true);
   });
 
   it("não se compara uma semana com o orçamento da produção inteira", () => {

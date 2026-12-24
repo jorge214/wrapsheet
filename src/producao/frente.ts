@@ -222,7 +222,8 @@ export type FrenteDepartamento = {
   linhas: LinhaFrente[];
   totais: TotaisFrente;
   orcado: OrcadoReal | null;
-  /** Folhas que ainda faltam para o real ser o final (0 = produção fechada) */
+  /** Folhas que ainda faltam para o real ser o final. Também numa produção
+   *  fechada: o que não chegou não é poupança, e ela pode reabrir-se. */
   faltam: number;
 };
 
@@ -254,7 +255,7 @@ function linhasDe(dep: Departamento, periodo?: Periodo): LinhaFrente[] {
   });
 }
 
-function blocoDe(dep: Departamento, fechada: boolean, periodo?: Periodo): FrenteDepartamento {
+function blocoDe(dep: Departamento, periodo?: Periodo): FrenteDepartamento {
   const linhas = linhasDe(dep, periodo);
   const totais = totaisDe(linhas);
   const orcamento = dep.orcamento ?? null;
@@ -262,19 +263,19 @@ function blocoDe(dep: Departamento, fechada: boolean, periodo?: Periodo): Frente
   return {
     depId: dep.id, departamento: dep.nome, orcamento, linhas, totais,
     orcado: periodo ? null : orcadoReal(orcamento, totais.base),
-    faltam: fechada ? 0 : folhasQueFaltam(linhas),
+    faltam: folhasQueFaltam(linhas),
   };
 }
 
 /** Folha da frente de um departamento (undefined se não existe). */
 export function frenteDoDepartamento(p: Producao, depId: string, periodo?: Periodo): FrenteDepartamento | undefined {
   const dep = p.departamentos.find((d) => d.id === depId);
-  return dep && blocoDe(dep, !!p.fechadaEm, periodo);
+  return dep && blocoDe(dep, periodo);
 }
 
 /** Folha da frente da produção inteira: um bloco por departamento + total geral. */
 export function frenteDaProducao(p: Producao, periodo?: Periodo): FrenteProducao {
-  const blocos = p.departamentos.map((d) => blocoDe(d, !!p.fechadaEm, periodo));
+  const blocos = p.departamentos.map((d) => blocoDe(d, periodo));
   const com = blocos.filter((b) => b.orcado);
   return {
     blocos,

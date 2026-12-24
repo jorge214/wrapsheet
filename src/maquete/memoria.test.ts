@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { linkConvite } from "../producao/codigos";
 import { hojeIso, somarDias } from "../producao/datas";
+import { podeApagarProducao } from "../producao/estados";
 import { fichaCompleta, fichaDoPerfil } from "../producao/ficha";
 import { folhaParaEnvio, porEnviar } from "../producao/folhaEnvio";
 import { frenteDaProducao, totaisDoEnvio } from "../producao/frente";
@@ -325,6 +326,26 @@ describe("a produção", () => {
     await repo.apagar("telecom-atlantico");
     expect(await repo.ver("telecom-atlantico")).toBeNull();
     expect(await repo.convite("EJRWDC")).toEqual({ estado: "anulado" });
+  });
+
+  it("com folhas, só se apaga fechada e sem aprovações, pagamentos nem recibos", async () => {
+    // A Café Aurora está fechada, mas tem folhas pagas: arquiva-se
+    expect(await recusa(repo.apagar("cafe-aurora"))).toBe("ja_tem_folhas");
+    // A Doce Lua só com folhas enviadas ou devolvidas
+    const p = await ver();
+    for (const l of p.departamentos.flatMap((d) => d.lugares)) {
+      if (l.estado === "paga") await repo.decidir(l.id, "anular_pagamento", l.envio!.versao);
+      if (l.estado === "paga" || l.estado === "aprovada") await repo.decidir(l.id, "reabrir", l.envio!.versao, { nota: "engano" });
+    }
+    expect(await recusa(repo.apagar("doce-lua"))).toBe("ja_tem_folhas"); // ainda aberta
+    await repo.fechar("doce-lua");
+    const comRecibo = (await ver()).departamentos.some((d) => d.lugares.some((l) => l.recibo));
+    expect(podeApagarProducao(await ver())).toBe(!comRecibo);
+    if (comRecibo) expect(await recusa(repo.apagar("doce-lua"))).toBe("ja_tem_folhas");
+    else {
+      await repo.apagar("doce-lua");
+      expect(await repo.ver("doce-lua")).toBeNull();
+    }
   });
 
   it("pagar só com uma data que exista e não seja futura", async () => {

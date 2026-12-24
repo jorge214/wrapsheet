@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} o {{hora}}",
   "reminder_test": "Wypróbuj teraz",
   "reminder_test_sent": "Za 5 sekund przyjdzie powiadomienie testowe. Możesz wyjść z aplikacji, aby je zobaczyć.",
-  "reminder_none": "Brak zaplanowanego przypomnienia."
+  "reminder_none": "Brak zaplanowanego przypomnienia.",
+  "editor_cards": "Karty",
+  "editor_table": "Tabela",
+  "cards_repeat": "Powtórz następnego dnia",
+  "cards_rates": "Stawka i nadgodziny",
+  "cards_empty": "Ta karta nie ma jeszcze dni. Dodaj te, w których pracowałeś.",
+  "cards_rest": "Swoje dane, podatki i warunki zmienisz w zakładce Tabela."
 }

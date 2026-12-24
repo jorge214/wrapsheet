@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} a las {{hora}}",
   "reminder_test": "Probar ahora",
   "reminder_test_sent": "En 5 segundos llegará una notificación de prueba. Puedes salir de la app para verla.",
-  "reminder_none": "Ningún recordatorio programado."
+  "reminder_none": "Ningún recordatorio programado.",
+  "editor_cards": "Tarjetas",
+  "editor_table": "Tabla",
+  "cards_repeat": "Repetir al día siguiente",
+  "cards_rates": "Salario y horas extra",
+  "cards_empty": "Esta hoja aún no tiene días. Añade los que trabajaste.",
+  "cards_rest": "Tus datos, los impuestos y las condiciones se cambian en Tabla."
 }

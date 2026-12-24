@@ -1,4 +1,4 @@
--- Teste da base de dados da WrapSheet Produção (migrações 0009–0013).
+-- Teste da base de dados da WrapSheet Produção (migrações 0009–0015).
 --
 -- Corre SÓ na base de TESTES (wrapsheet-dev), no editor de SQL ou pela API.
 -- Cria duas produtoras (P1, P2) e dois técnicos (T1, T2) inventados, faz o
@@ -322,6 +322,39 @@ begin
   perform pg_temp.ok(jsonb_array_length(public.producao_lugares_juntar(prod, null, '{"nome":"Arte","orcamento":50}', '[{"nome":"Sofia"},{}]')) = 2, 'P1 junta um departamento novo');
   perform pg_temp.ok(pg_temp.erro('select public.producao_lugares_juntar(''' || prod || ''', null, ''{"nome":"arte"}'', ''[{}]'')') = 'departamento_repetido', 'departamento repetido recusa');
   perform pg_temp.ok(public.producao_equipa()::text like '%Ana Ribeiro%' and public.producao_equipa()::text !~ '300|salario', 'equipa habitual: nomes, nunca valores');
+
+  -- ── L2. Apagar uma produção com folhas (0015): só fechada e sem provas ──
+  outra := public.producao_criar('{"nome":"Falhada","produtora":"P1","inicio":"2026-11-01","fim":"2026-11-02","departamentos":[{"nome":"Arte","lugares":[{}]}]}');
+  j := public.producao_ver(outra);
+  l3 := (j#>>'{departamentos,0,lugares,0,id}')::uuid; c3 := j#>>'{departamentos,0,lugares,0,codigo}';
+  perform pg_temp.sou(t2);
+  perform public.producao_aceitar(c3, 'FALHADA1');
+  perform public.producao_enviar(l3, 0, folha, ficha, totais);
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_apagar(''' || outra || ''')') = 'ja_tem_folhas', 'aberta e com uma folha não se apaga');
+  perform public.producao_decidir(l3, 'aprovar', 1);
+  perform public.producao_fechar(outra);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_apagar(''' || outra || ''')') = 'ja_tem_folhas', 'fechada com uma folha aprovada não se apaga');
+  perform public.producao_reabrir(outra);
+  perform public.producao_decidir(l3, 'reabrir', 1, 'engano');
+  perform public.producao_fechar(outra);
+  perform pg_temp.sou(p2);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_apagar(''' || outra || ''')') = 'nao_encontrada', 'P2 não apaga a de P1');
+  perform pg_temp.servidor();
+  insert into public.producao_recibos (producao_id, lugar_id, versao, numero, base, iva, retencao, total, substituido_em)
+    values (outra, l3, 1, 'FR 9', 300, 69, 69, 300, now());
+  perform pg_temp.sou(p1);
+  perform pg_temp.ok(pg_temp.erro('select public.producao_apagar(''' || outra || ''')') = 'ja_tem_folhas', 'com um recibo, mesmo substituído, não se apaga');
+  perform pg_temp.servidor();
+  delete from public.producao_recibos where producao_id = outra;
+  perform pg_temp.sou(p1);
+  perform public.producao_apagar(outra);
+  perform pg_temp.ok(public.producao_ver(outra) is null and public.producao_convite(c3)->>'estado' = 'anulado', 'fechada e só com uma folha por aprovar: apaga-se, e o código não volta a servir');
+  perform pg_temp.sou(t2);
+  perform pg_temp.ok(public.producao_minhas()::text like '%FALHADA1%', 'o técnico vê que a ligação dele foi cancelada');
+  perform pg_temp.servidor();
+  perform pg_temp.ok((select count(*) from public.producao_envios where lugar_id = l3) = 0, 'não fica nada da produção apagada');
+  perform pg_temp.sou(p1);
 
   -- ── M. Fechar, apagar os dados, apagar contas ──
   perform pg_temp.ok(pg_temp.erro('select public.producao_apagar(''' || prod || ''')') = 'ja_tem_folhas', 'uma produção com folhas não se apaga');

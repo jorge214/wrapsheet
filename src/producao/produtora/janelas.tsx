@@ -480,7 +480,17 @@ export function JanelaFechar({ p, onFechar, recarregar }: Base) {
 export function JanelaApagar({ p, onFechar, aoApagar }: { p: Producao; onFechar: () => void; aoApagar: () => void }) {
   const { repo } = useProducao();
   const acao = useAcao();
-  const aceites = todosLugares(p).filter((x) => x.lugar.estado === "aceite").length;
+  const lugares = todosLugares(p).map((x) => x.lugar);
+  const aceites = lugares.filter((l) => l.estado === "aceite").length;
+  const folhas = lugares.filter((l) => l.envio).length;
+  // Com folhas recebidas, um toque a mais não chega: escreve-se o nome
+  const [nome, setNome] = useState("");
+  const [tentou, setTentou] = useState(false);
+  const certo = !folhas || chaveNome(nome) === chaveNome(p.nome);
+  const apagar = async () => {
+    setTentou(true);
+    if (certo && (await acao.correr(() => repo.apagar(p.id)))) aoApagar();
+  };
   return (
     <Janela
       onFechar={onFechar}
@@ -489,11 +499,19 @@ export function JanelaApagar({ p, onFechar, aoApagar }: { p: Producao; onFechar:
       botoes={
         <>
           <Botao titulo="Cancelar" tipo="contorno" onPress={onFechar} />
-          <Botao titulo="Apagar" icone="trash-outline" ocupado={acao.ocupado} onPress={async () => { if (await acao.correr(() => repo.apagar(p.id))) aoApagar(); }} />
+          <Botao titulo="Apagar" icone="trash-outline" ocupado={acao.ocupado} onPress={apagar} />
         </>
       }
     >
-      <P>«{p.nome}» desaparece e os convites deixam de funcionar. Ainda ninguém enviou nenhuma folha. Não dá para voltar atrás.</P>
+      {folhas ? (
+        <>
+          <P>«{p.nome}» desaparece da tua conta com {quantos(folhas, "folha recebida", "folhas recebidas")}, as despesas e as fotografias delas. Não dá para voltar atrás.</P>
+          <Aviso tom="alerta" texto={`Quem ${folhas === 1 ? "a enviou recebe" : "as enviou recebe"} um email a avisar, e continua com a sua folha. Se só a queres tirar da frente, arquiva-a.`} />
+          <Campo rotulo="Escreve o nome da produção para confirmar" valor={nome} mudar={setNome} exemplo={p.nome} erro={tentou && !certo ? "Não é o nome desta produção" : null} confirmar={apagar} />
+        </>
+      ) : (
+        <P>«{p.nome}» desaparece e os convites deixam de funcionar. Ainda ninguém enviou nenhuma folha. Não dá para voltar atrás.</P>
+      )}
       {aceites > 0 && (
         <Aviso
           tom="alerta"

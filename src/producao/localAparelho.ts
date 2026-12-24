@@ -14,7 +14,7 @@ import { getActiveProfile, getActiveProfileId, getProfileById, listProfiles, ups
 import { createProject, getProject, saveProject } from "../storage/projects";
 import { fullSync, pullProjectFromCloud, syncProfileToCloud, syncProjectToCloud } from "../sync/syncService";
 import { guardarDestino } from "./destino";
-import { folhaDoLugar } from "./folhaDoLugar";
+import { folhaDoLugar, semDias } from "./folhaDoLugar";
 import { mesDaProducao } from "./folhaEnvio";
 import { atualizarLigacoes, guardarLigacao, sessaoDe, tirarLigacao } from "./ligacoes";
 import type { LocalTecnico } from "./local";
@@ -124,6 +124,6 @@ export const localAparelho: LocalTecnico = {
     await createProject({ id: l.folhaId, perfilId, primeiroDia: inicio, ...mesDaProducao(inicio) });
     const nova = await getProject(l.folhaId);
     if (!nova) throw new ErroProducao("inesperado");
-    return gravarFolha(folhaDoLugar(nova, l));
+    return gravarFolha(semDias(folhaDoLugar(nova, l)));
   },
 };

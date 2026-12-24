@@ -304,7 +304,8 @@ export const repoMemoria: Repo = {
   apagar: async (id) => {
     const p = producaoAberta(id, false);
     const lugares = p.departamentos.flatMap((d) => d.lugares);
-    if (lugares.some(versao)) erro("ja_tem_folhas");
+    // A regra de podeApagarProducao (estados.ts)
+    if (lugares.some(versao) && !(p.fechadaEm && lugares.every((l) => !folhaFechada(l.estado) && !l.recibo))) erro("ja_tem_folhas");
     S.anulados.push(...lugares.map((l) => l.codigo!));
     for (const l of lugares) if (l.folhaId) S.canceladas.push({ folhaId: l.folhaId, em: agoraIso(), producao: null, produtora: null });
     S.producoes = S.producoes.filter((x) => x !== p);

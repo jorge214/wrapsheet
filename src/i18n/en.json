@@ -768,5 +768,11 @@
   "reminder_date_at": "{{dia}} at {{hora}}",
   "reminder_test": "Try it now",
   "reminder_test_sent": "A test notification will arrive in 5 seconds. You can leave the app to see it.",
-  "reminder_none": "No reminder scheduled."
+  "reminder_none": "No reminder scheduled.",
+  "editor_cards": "Cards",
+  "editor_table": "Table",
+  "cards_repeat": "Repeat next day",
+  "cards_rates": "Rate and overtime",
+  "cards_empty": "This timesheet has no days yet. Add the ones you worked.",
+  "cards_rest": "Your details, taxes and conditions are edited under Table."
 }

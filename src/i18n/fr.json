@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} à {{hora}}",
   "reminder_test": "Essayer maintenant",
   "reminder_test_sent": "Une notification de test arrivera dans 5 secondes. Vous pouvez quitter l'app pour la voir.",
-  "reminder_none": "Aucun rappel programmé."
+  "reminder_none": "Aucun rappel programmé.",
+  "editor_cards": "Fiches",
+  "editor_table": "Tableau",
+  "cards_repeat": "Répéter le jour suivant",
+  "cards_rates": "Salaire et heures sup.",
+  "cards_empty": "Cette feuille n'a pas encore de jours. Ajoute ceux que tu as travaillés.",
+  "cards_rest": "Tes données, les impôts et les conditions se modifient dans Tableau."
 }

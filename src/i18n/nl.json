@@ -766,5 +766,11 @@
   "reminder_date_at": "{{dia}} om {{hora}}",
   "reminder_test": "Nu proberen",
   "reminder_test_sent": "Over 5 seconden komt er een testmelding. Je kunt de app verlaten om hem te zien.",
-  "reminder_none": "Geen herinnering gepland."
+  "reminder_none": "Geen herinnering gepland.",
+  "editor_cards": "Kaarten",
+  "editor_table": "Tabel",
+  "cards_repeat": "Herhalen op volgende dag",
+  "cards_rates": "Loon en overuren",
+  "cards_empty": "Deze urenstaat heeft nog geen dagen. Voeg de dagen toe waarop je werkte.",
+  "cards_rest": "Je gegevens, belastingen en voorwaarden wijzig je onder Tabel."
 }
